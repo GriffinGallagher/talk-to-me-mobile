@@ -156,8 +156,8 @@ const LocalQueue = () => {
   const handleAcceptRequest = async (requestId: string) => {
     const success = await acceptRequest(requestId);
     if (success) {
-      // TODO: Navigate to call room when video calls are implemented
-      navigate("/main-menu");
+      // Navigate to video call with the request ID
+      navigate(`/video-call?requestId=${requestId}&queue=local`);
     }
   };
 

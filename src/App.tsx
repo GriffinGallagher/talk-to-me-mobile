@@ -12,6 +12,7 @@ import LocalQueue from "./pages/LocalQueue";
 import NationalQueue from "./pages/NationalQueue";
 import ViewLikes from "./pages/ViewLikes";
 import WaitingRoom from "./pages/WaitingRoom";
+import VideoCall from "./pages/VideoCall";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -33,6 +34,7 @@ const App = () => (
           <Route path="/national-queue" element={<NationalQueue />} />
           <Route path="/view-likes" element={<ViewLikes />} />
           <Route path="/waiting-room" element={<WaitingRoom />} />
+          <Route path="/video-call" element={<VideoCall />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
