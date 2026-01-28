@@ -6,6 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle } from "lucide-react";
 
+type CallState = "initializing" | "fetching_room" | "joining" | "waiting_for_partner" | "active" | "error";
+
 const VideoCall = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -14,15 +16,14 @@ const VideoCall = () => {
   const callFrameRef = useRef<HTMLDivElement>(null);
   const dailyRef = useRef<any>(null);
   const joinAttemptedRef = useRef(false);
+  const joinNotifiedRef = useRef(false);
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [roomUrl, setRoomUrl] = useState<string | null>(null);
   const [isVideoOn, setIsVideoOn] = useState(true);
   const [isAudioOn, setIsAudioOn] = useState(true);
-  const [partnerJoined, setPartnerJoined] = useState(false);
-  const [waitingForPartner, setWaitingForPartner] = useState(true);
-  const [callState, setCallState] = useState<"initializing" | "fetching_room" | "joining" | "connected" | "error">("initializing");
+  const [callState, setCallState] = useState<CallState>("initializing");
+  const [videoCallId, setVideoCallId] = useState<string | null>(null);
 
   const callRequestId = searchParams.get("requestId");
   const queueType = searchParams.get("queue") || "local";
@@ -38,7 +39,7 @@ const VideoCall = () => {
       }
     }
 
-    // Mark the call request as cancelled (valid status)
+    // Mark the call request as cancelled
     if (callRequestId) {
       await supabase
         .from("call_requests")
@@ -57,6 +58,78 @@ const VideoCall = () => {
 
     navigate(returnRoute);
   }, [callRequestId, navigate, returnRoute, toast]);
+
+  // Notify backend that we have joined the Daily room
+  const notifyJoined = useCallback(async (vcId: string) => {
+    if (joinNotifiedRef.current) return;
+    joinNotifiedRef.current = true;
+
+    console.log("Notifying backend that user joined:", vcId);
+    try {
+      const { data, error } = await supabase.functions.invoke("join-video-call", {
+        body: { videoCallId: vcId },
+      });
+
+      if (error) {
+        console.error("Failed to notify join:", error);
+      } else {
+        console.log("Join notification response:", data);
+      }
+    } catch (err) {
+      console.error("Error notifying join:", err);
+    }
+  }, []);
+
+  // Subscribe to video_calls status changes
+  useEffect(() => {
+    if (!videoCallId) return;
+
+    console.log("Subscribing to video_calls changes for:", videoCallId);
+
+    const channel = supabase
+      .channel(`video_call_${videoCallId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "video_calls",
+          filter: `id=eq.${videoCallId}`,
+        },
+        (payload) => {
+          console.log("Video call update:", payload.new);
+          const newStatus = (payload.new as any).status;
+          if (newStatus === "active") {
+            console.log("Call is now active!");
+            setCallState("active");
+            setLoading(false);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [videoCallId]);
+
+  // Partner join timeout - if the call doesn't go active in 45 seconds, end it
+  useEffect(() => {
+    if (callState !== "waiting_for_partner") return;
+
+    const timeout = setTimeout(() => {
+      if (callState === "waiting_for_partner") {
+        toast({
+          title: "Partner didn't join",
+          description: "The other person didn't join the call in time.",
+          variant: "destructive",
+        });
+        handleLeaveCall();
+      }
+    }, 45000);
+
+    return () => clearTimeout(timeout);
+  }, [callState, handleLeaveCall, toast]);
 
   // Initialize call - fetch room from backend
   useEffect(() => {
@@ -125,8 +198,8 @@ const VideoCall = () => {
           throw new Error("Failed to create video room");
         }
 
-        console.log("Got room URL:", data.roomUrl);
-        setRoomUrl(data.roomUrl);
+        console.log("Got room URL:", data.roomUrl, "videoCallId:", data.videoCallId);
+        setVideoCallId(data.videoCallId);
 
         // Mark room as created
         await supabase
@@ -177,14 +250,18 @@ const VideoCall = () => {
 
           dailyRef.current = callFrame;
 
-          // Track when participants join
+          // When WE successfully join the Daily room, notify backend
+          callFrame.on("joined-meeting", () => {
+            console.log("We joined the Daily meeting");
+            setCallState("waiting_for_partner");
+            if (data.videoCallId) {
+              notifyJoined(data.videoCallId);
+            }
+          });
+
+          // Track when remote participants join (for logging)
           callFrame.on("participant-joined", (event: any) => {
             console.log("Participant joined:", event);
-            if (event.participant && !event.participant.local) {
-              setPartnerJoined(true);
-              setWaitingForPartner(false);
-              setCallState("connected");
-            }
           });
 
           // Track when participants leave
@@ -213,17 +290,6 @@ const VideoCall = () => {
           console.log("Joining Daily room:", data.roomUrl);
           await callFrame.join({ url: data.roomUrl });
           console.log("Successfully joined Daily room");
-          
-          // Check for existing participants
-          const participants = callFrame.participants();
-          const remoteParticipants = Object.values(participants).filter((p: any) => !p.local);
-          if (remoteParticipants.length > 0) {
-            setPartnerJoined(true);
-            setWaitingForPartner(false);
-            setCallState("connected");
-          }
-
-          setLoading(false);
         }
       } catch (err: any) {
         console.error("Initialize call error:", err);
@@ -240,25 +306,7 @@ const VideoCall = () => {
         dailyRef.current.destroy();
       }
     };
-  }, [callRequestId, user, queueType, handleLeaveCall, toast]);
-
-  // Partner join timeout - if they don't join in 45 seconds, end the call
-  useEffect(() => {
-    if (!loading && waitingForPartner && callState !== "error") {
-      const timeout = setTimeout(() => {
-        if (waitingForPartner) {
-          toast({
-            title: "Partner didn't join",
-            description: "The other person didn't join the call in time.",
-            variant: "destructive",
-          });
-          handleLeaveCall();
-        }
-      }, 45000);
-
-      return () => clearTimeout(timeout);
-    }
-  }, [loading, waitingForPartner, callState, handleLeaveCall, toast]);
+  }, [callRequestId, user, queueType, handleLeaveCall, toast, notifyJoined]);
 
   const toggleVideo = () => {
     if (dailyRef.current) {
@@ -299,30 +347,24 @@ const VideoCall = () => {
         return "Creating video room...";
       case "joining":
         return "Joining video call...";
+      case "waiting_for_partner":
+        return "Waiting for partner to join...";
       default:
         return "Connecting...";
     }
   };
 
+  const showSpinner = callState !== "active" && callState !== "error";
+
   return (
     <div className="min-h-screen bg-black flex flex-col">
       {/* Video Container */}
       <div className="flex-1 relative">
-        {loading && (
+        {showSpinner && (
           <div className="absolute inset-0 flex items-center justify-center bg-background z-10">
             <div className="text-center">
               <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
               <p className="text-muted-foreground">{getLoadingMessage()}</p>
-            </div>
-          </div>
-        )}
-        
-        {/* Waiting for partner overlay */}
-        {!loading && waitingForPartner && (
-          <div className="absolute top-4 left-0 right-0 z-10 flex justify-center">
-            <div className="bg-card/90 backdrop-blur-sm px-4 py-2 rounded-full flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span className="text-sm text-muted-foreground">Waiting for partner to join...</span>
             </div>
           </div>
         )}

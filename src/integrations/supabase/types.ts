@@ -149,7 +149,9 @@ export type Database = {
           ended_at: string | null
           id: string
           participant_1: string
+          participant_1_joined: boolean
           participant_2: string
+          participant_2_joined: boolean
           queue_type: string
           status: string
         }
@@ -161,7 +163,9 @@ export type Database = {
           ended_at?: string | null
           id?: string
           participant_1: string
+          participant_1_joined?: boolean
           participant_2: string
+          participant_2_joined?: boolean
           queue_type?: string
           status?: string
         }
@@ -173,7 +177,9 @@ export type Database = {
           ended_at?: string | null
           id?: string
           participant_1?: string
+          participant_1_joined?: boolean
           participant_2?: string
+          participant_2_joined?: boolean
           queue_type?: string
           status?: string
         }

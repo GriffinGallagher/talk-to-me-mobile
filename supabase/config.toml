@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.test-daily-room]
 verify_jwt = false
+
+[functions.join-video-call]
+verify_jwt = false

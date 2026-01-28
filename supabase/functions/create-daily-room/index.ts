@@ -172,6 +172,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Try to insert the video call record, handle conflict if it already exists
+    // Use 'joining' status - will be set to 'active' when both participants join
     const { data: videoCall, error: insertError } = await supabaseServiceRole
       .from("video_calls")
       .upsert({
@@ -181,7 +182,9 @@ const handler = async (req: Request): Promise<Response> => {
         participant_1: participant1,
         participant_2: participant2,
         queue_type: queueType || "local",
-        status: "active",
+        status: "joining",
+        participant_1_joined: false,
+        participant_2_joined: false,
       }, {
         onConflict: "call_request_id",
         ignoreDuplicates: false,
