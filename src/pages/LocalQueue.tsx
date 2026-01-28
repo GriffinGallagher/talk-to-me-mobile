@@ -44,6 +44,7 @@ const LocalQueue = () => {
     incomingRequests, 
     loading: requestLoading, 
     previousRequestCount,
+    newestRequest,
     updatePreviousCount,
     sendRequest, 
     acceptRequest, 
@@ -290,6 +291,7 @@ const LocalQueue = () => {
                     previousCount={previousRequestCount}
                     queueType="local"
                     onViewRequests={handleViewRequests}
+                    newestRequestProfile={newestRequest?.profile}
                   />
                 )}
                 
