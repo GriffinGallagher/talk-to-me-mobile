@@ -175,6 +175,12 @@ const VideoCall = () => {
     };
   }, [videoCallId]);
 
+  useEffect(() => {
+    if (callState === "active") {
+      console.log("Video UI mounted: callState is active");
+    }
+  }, [callState]);
+
   // Partner join timeout - if the call doesn't go active in 45 seconds, end it
   useEffect(() => {
     if (callState !== "waiting_for_partner") return;
@@ -355,8 +361,8 @@ const VideoCall = () => {
 
           // Join the call
           console.log("Joining Daily room:", data.roomUrl);
-          await callFrame.join({ url: data.roomUrl });
-          console.log("Successfully joined Daily room");
+          // Do NOT await: Daily will emit `joined-meeting` when join is complete.
+          callFrame.join({ url: data.roomUrl });
         }
       } catch (err: any) {
         console.error("Initialize call error:", err);
@@ -422,6 +428,7 @@ const VideoCall = () => {
   };
 
   const showSpinner = callState !== "active" && callState !== "error";
+  const showVideo = callState === "active";
 
   return (
     <div className="min-h-screen bg-black flex flex-col">
@@ -436,9 +443,9 @@ const VideoCall = () => {
           </div>
         )}
         
-        <div 
-          ref={callFrameRef} 
-          className="w-full h-full"
+        <div
+          ref={callFrameRef}
+          className={`w-full h-full transition-opacity ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
           style={{ minHeight: "calc(100vh - 100px)" }}
         />
       </div>
