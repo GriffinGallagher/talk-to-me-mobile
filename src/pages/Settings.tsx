@@ -47,13 +47,14 @@ interface BlockedUser {
   id: string;
   blocked_user_id: string;
   created_at: string;
-  profile?: {
+  profile: {
     first_name: string;
     age: number;
     city: string | null;
     state: string | null;
-  };
-  photoUrl?: string;
+    gender: string | null;
+  } | null;
+  photoUrl: string | null;
 }
 
 interface PhotoUpload {
@@ -162,50 +163,28 @@ const Settings = () => {
     if (!user) return;
 
     try {
-      const { data: blocks, error } = await supabase
-        .from("blocks")
-        .select("id, blocked_user_id, created_at")
-        .eq("blocker_id", user.id)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      if (blocks) {
-        // Fetch profiles for blocked users
-        const blockedWithProfiles = await Promise.all(
-          blocks.map(async (block) => {
-            const { data: profileData } = await supabase
-              .from("profiles")
-              .select("first_name, age, city, state")
-              .eq("user_id", block.blocked_user_id)
-              .maybeSingle();
-
-            // Fetch photo
-            const { data: photoData } = await supabase
-              .from("profile_photos")
-              .select("storage_path")
-              .eq("user_id", block.blocked_user_id)
-              .order("display_order", { ascending: true })
-              .limit(1);
-
-            let photoUrl: string | undefined;
-            if (photoData && photoData.length > 0) {
-              const { data: urlData } = supabase.storage
-                .from("profile-photos")
-                .getPublicUrl(photoData[0].storage_path);
-              photoUrl = urlData.publicUrl;
-            }
-
-            return {
-              ...block,
-              profile: profileData || undefined,
-              photoUrl,
-            };
-          })
-        );
-
-        setBlockedUsers(blockedWithProfiles);
+      // Use edge function to bypass RLS and get blocked user profiles
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      
+      if (!token) {
+        console.error("No auth token available");
+        return;
       }
+
+      const response = await supabase.functions.invoke("get-blocked-users", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.error) {
+        console.error("Error from edge function:", response.error);
+        return;
+      }
+
+      const { blockedUsers: fetchedBlocked } = response.data as { blockedUsers: BlockedUser[] };
+      setBlockedUsers(fetchedBlocked || []);
     } catch (error) {
       console.error("Error fetching blocked users:", error);
     }
@@ -609,7 +588,7 @@ const Settings = () => {
           </TabsContent>
 
           {/* Blocked Users Tab */}
-          <TabsContent value="blocked" className="flex-1 mt-0">
+          <TabsContent value="blocked" className="flex-1 mt-0 overflow-y-auto">
             {blockedUsers.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
                 <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mb-4">
@@ -625,41 +604,65 @@ const Settings = () => {
             ) : (
               <div className="space-y-3">
                 {blockedUsers.map((block) => (
-                  <Card key={block.id} className="overflow-hidden">
-                    <CardContent className="p-4">
-                      <div className="flex items-center gap-3">
-                        <Avatar className="w-12 h-12">
-                          <AvatarImage src={block.photoUrl} />
-                          <AvatarFallback>
-                            <User className="w-6 h-6" />
-                          </AvatarFallback>
-                        </Avatar>
-
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-medium text-foreground truncate">
-                            {block.profile?.first_name || "Unknown"}
-                            {block.profile?.age && `, ${block.profile.age}`}
-                          </h4>
-                          {block.profile?.city && block.profile?.state && (
-                            <p className="text-sm text-muted-foreground flex items-center gap-1">
-                              <MapPin className="w-3 h-3" />
-                              {block.profile.city}, {block.profile.state}
-                            </p>
+                  <Card key={block.id} className="overflow-hidden border-destructive/20 bg-card">
+                    <CardContent className="p-0">
+                      <div className="flex items-stretch">
+                        {/* Photo */}
+                        <div className="relative w-24 h-24 flex-shrink-0">
+                          {block.photoUrl ? (
+                            <img
+                              src={block.photoUrl}
+                              alt={block.profile?.first_name || "Blocked user"}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-muted flex items-center justify-center">
+                              <User className="w-8 h-8 text-muted-foreground" />
+                            </div>
                           )}
+                          {/* Blocked indicator overlay */}
+                          <div className="absolute inset-0 bg-destructive/10 flex items-center justify-center">
+                            <Ban className="w-6 h-6 text-destructive/40" />
+                          </div>
                         </div>
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => confirmUnblock(block)}
-                          disabled={unblockingId === block.id}
-                        >
-                          {unblockingId === block.id ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            "Unblock"
-                          )}
-                        </Button>
+                        {/* Info */}
+                        <div className="flex-1 p-3 flex flex-col justify-between min-w-0">
+                          <div>
+                            <h4 className="font-semibold text-foreground truncate">
+                              {block.profile?.first_name || "Unknown"}
+                              {block.profile?.age && (
+                                <span className="font-normal text-muted-foreground ml-1">
+                                  {block.profile.age}
+                                </span>
+                              )}
+                            </h4>
+                            {block.profile?.city && block.profile?.state && (
+                              <p className="text-sm text-muted-foreground flex items-center gap-1 mt-0.5">
+                                <MapPin className="w-3 h-3 flex-shrink-0" />
+                                <span className="truncate">{block.profile.city}, {block.profile.state}</span>
+                              </p>
+                            )}
+                            {block.profile?.gender && (
+                              <p className="text-xs text-muted-foreground capitalize mt-0.5">
+                                {block.profile.gender}
+                              </p>
+                            )}
+                          </div>
+                          
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => confirmUnblock(block)}
+                            disabled={unblockingId === block.id}
+                            className="self-start mt-2 text-xs h-7"
+                          >
+                            {unblockingId === block.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin mr-1" />
+                            ) : null}
+                            Unblock
+                          </Button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
