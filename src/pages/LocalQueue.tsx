@@ -172,9 +172,12 @@ const LocalQueue = () => {
   };
 
   const handleAcceptRequest = async (requestId: string) => {
+    console.log("LocalQueue: Accepting request", requestId);
     const success = await acceptRequest(requestId);
+    console.log("LocalQueue: Accept result", success);
     if (success) {
       // Navigate to countdown screen before video call
+      console.log("LocalQueue: Navigating to countdown for request", requestId);
       navigate(`/call-countdown?requestId=${requestId}&queue=local`);
     }
   };

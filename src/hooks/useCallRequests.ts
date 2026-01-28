@@ -168,8 +168,9 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     }
   };
 
-  // Accept a request - reset ready states for clean start
+  // Accept a request - set both users ready immediately
   const acceptRequest = async (requestId: string) => {
+    console.log("useCallRequests: Accepting request", requestId);
     setLoading(true);
     try {
       const { error } = await supabase
@@ -185,8 +186,12 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
         })
         .eq("id", requestId);
 
-      if (error) throw error;
+      if (error) {
+        console.error("useCallRequests: Update failed", error);
+        throw error;
+      }
 
+      console.log("useCallRequests: Request accepted successfully, both users marked ready");
       await fetchIncomingRequests();
       return true;
     } catch (error: any) {

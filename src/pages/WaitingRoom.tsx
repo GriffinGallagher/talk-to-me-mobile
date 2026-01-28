@@ -64,16 +64,23 @@ const WaitingRoom = () => {
 
   // Watch for request status changes
   useEffect(() => {
-    if (!outgoingRequest) return;
+    if (!outgoingRequest) {
+      console.log("WaitingRoom: No outgoing request");
+      return;
+    }
+
+    console.log("WaitingRoom: Watching request", outgoingRequest.id, "status:", outgoingRequest.status);
 
     if (outgoingRequest.status === "accepted") {
       // Request was accepted - navigate to countdown
+      console.log("WaitingRoom: Request accepted! Navigating to countdown");
       toast({
         title: "Request accepted!",
         description: `${targetProfile?.first_name || "Your match"} accepted your request.`,
       });
       navigate(`/call-countdown?requestId=${outgoingRequest.id}&queue=${queueType}`);
     } else if (outgoingRequest.status === "ignored") {
+      console.log("WaitingRoom: Request ignored");
       toast({
         title: "Request declined",
         description: `${targetProfile?.first_name || "The user"} declined your request.`,
@@ -81,6 +88,7 @@ const WaitingRoom = () => {
       });
       navigate(returnRoute);
     } else if (outgoingRequest.status === "cancelled") {
+      console.log("WaitingRoom: Request cancelled");
       navigate(returnRoute);
     }
   }, [outgoingRequest?.status, outgoingRequest?.id, navigate, returnRoute, queueType, toast, targetProfile?.first_name]);
