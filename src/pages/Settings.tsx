@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,8 +28,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   ArrowLeft, User, Ban, Camera, X, Plus, Loader2, 
-  UserX, MapPin 
+  UserX, MapPin, Eye
 } from "lucide-react";
+import { ProfileCardPreview } from "@/components/ProfileCardPreview";
 
 interface Profile {
   id: string;
@@ -449,7 +450,28 @@ const Settings = () => {
           </TabsList>
 
           {/* Profile Tab */}
-          <TabsContent value="profile" className="flex-1 mt-0 space-y-6">
+          <TabsContent value="profile" className="flex-1 mt-0 space-y-6 overflow-y-auto">
+            {/* Live Preview Section */}
+            <div className="space-y-3">
+              <Label className="text-sm font-medium flex items-center gap-2">
+                <Eye className="w-4 h-4 text-primary" />
+                Profile Preview
+              </Label>
+              <div className="max-w-[280px] mx-auto">
+                <ProfileCardPreview
+                  firstName={firstName || "Your Name"}
+                  age={profile?.age || 0}
+                  gender={gender || null}
+                  city={profile?.city || null}
+                  state={profile?.state || null}
+                  photoUrls={photos.map(p => p.preview)}
+                />
+              </div>
+            </div>
+
+            {/* Divider */}
+            <div className="border-t border-border" />
+
             {/* Photos Section */}
             <div className="space-y-3">
               <Label className="text-sm font-medium flex items-center gap-2">
