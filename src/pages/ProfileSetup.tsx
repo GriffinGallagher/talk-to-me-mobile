@@ -25,7 +25,6 @@ const GENDER_OPTIONS = [
   { value: "man", label: "Man" },
   { value: "woman", label: "Woman" },
   { value: "non-binary", label: "Non-binary" },
-  { value: "other", label: "Other" },
 ];
 
 const ORIENTATION_OPTIONS = [
