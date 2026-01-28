@@ -1,0 +1,276 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { Phone, ArrowRight } from "lucide-react";
+
+const Login = () => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(false);
+  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [code, setCode] = useState("");
+
+  const formatPhoneNumber = (phone: string): string => {
+    const cleaned = phone.replace(/[^\d+]/g, "");
+    if (!cleaned.startsWith("+")) {
+      return `+1${cleaned}`;
+    }
+    return cleaned;
+  };
+
+  const handleSendCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const formattedPhone = formatPhoneNumber(phoneNumber);
+    
+    if (formattedPhone.length < 10) {
+      toast({
+        title: "Invalid phone number",
+        description: "Please enter a valid phone number.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // Check if user exists with this phone number
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("user_id")
+        .eq("phone_number", formattedPhone)
+        .single();
+
+      if (!profile) {
+        toast({
+          title: "Account not found",
+          description: "No account exists with this phone number. Please sign up.",
+          variant: "destructive",
+        });
+        setLoading(false);
+        return;
+      }
+
+      // Send verification code
+      const response = await supabase.functions.invoke("twilio-send-code", {
+        body: { phoneNumber: formattedPhone },
+      });
+
+      if (response.error) {
+        throw new Error(response.error.message);
+      }
+
+      sessionStorage.setItem("loginPhone", formattedPhone);
+      
+      toast({
+        title: "Code sent!",
+        description: "Check your phone for the verification code.",
+      });
+
+      setStep("code");
+    } catch (error: any) {
+      console.error("Login error:", error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send code. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (code.length !== 6) {
+      toast({
+        title: "Invalid code",
+        description: "Please enter the 6-digit code.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const storedPhone = sessionStorage.getItem("loginPhone");
+      if (!storedPhone) {
+        throw new Error("Session expired. Please try again.");
+      }
+
+      // Verify the code
+      const verifyResponse = await supabase.functions.invoke("twilio-verify-code", {
+        body: { phoneNumber: storedPhone, code },
+      });
+
+      if (verifyResponse.error || !verifyResponse.data?.valid) {
+        throw new Error("Invalid verification code");
+      }
+
+      // Get user email from profile
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("user_id")
+        .eq("phone_number", storedPhone)
+        .single();
+
+      if (!profile) {
+        throw new Error("Account not found");
+      }
+
+      // Sign in with phone-based OTP through our edge function
+      const loginResponse = await supabase.functions.invoke("phone-login", {
+        body: { phoneNumber: storedPhone },
+      });
+
+      if (loginResponse.error) {
+        throw new Error(loginResponse.error.message);
+      }
+
+      const { token } = loginResponse.data;
+      
+      // Sign in with the token
+      const { error: signInError } = await supabase.auth.setSession({
+        access_token: token.access_token,
+        refresh_token: token.refresh_token,
+      });
+
+      if (signInError) throw signInError;
+
+      sessionStorage.removeItem("loginPhone");
+
+      toast({
+        title: "Welcome back!",
+        description: "You've successfully logged in.",
+      });
+
+      navigate("/home");
+    } catch (error: any) {
+      console.error("Verification error:", error);
+      toast({
+        title: "Error",
+        description: error.message || "Invalid code. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="screen-container">
+      <div className="flex-1 flex flex-col justify-center max-w-md mx-auto w-full">
+        {/* Header */}
+        <div className="text-center mb-8 animate-fade-in">
+          <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Phone className="w-8 h-8 text-primary" />
+          </div>
+          <h1 className="text-3xl font-bold font-display text-foreground mb-2">
+            {step === "phone" ? "Welcome Back" : "Enter Code"}
+          </h1>
+          <p className="text-muted-foreground">
+            {step === "phone" 
+              ? "Log in with your phone number" 
+              : "Enter the 6-digit code we sent you"}
+          </p>
+        </div>
+
+        {/* Form */}
+        {step === "phone" ? (
+          <form onSubmit={handleSendCode} className="space-y-5 animate-slide-up">
+            <div className="space-y-2">
+              <Label htmlFor="phone" className="text-sm font-medium flex items-center gap-2">
+                <Phone className="w-4 h-4 text-primary" />
+                Phone Number
+              </Label>
+              <Input
+                id="phone"
+                type="tel"
+                placeholder="+1 (555) 000-0000"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                className="input-mobile"
+                required
+              />
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full h-14 text-lg btn-primary-gradient rounded-xl"
+              disabled={loading}
+            >
+              {loading ? (
+                <span className="animate-pulse">Sending code...</span>
+              ) : (
+                <>
+                  Send Code
+                  <ArrowRight className="ml-2 w-5 h-5" />
+                </>
+              )}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyCode} className="space-y-5 animate-slide-up">
+            <div className="space-y-2">
+              <Label htmlFor="code" className="text-sm font-medium">
+                Verification Code
+              </Label>
+              <Input
+                id="code"
+                type="text"
+                placeholder="000000"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                className="input-mobile text-center text-2xl tracking-widest"
+                maxLength={6}
+                required
+              />
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full h-14 text-lg btn-primary-gradient rounded-xl"
+              disabled={code.length !== 6 || loading}
+            >
+              {loading ? (
+                <span className="animate-pulse">Verifying...</span>
+              ) : (
+                "Log In"
+              )}
+            </Button>
+
+            <button
+              type="button"
+              onClick={() => setStep("phone")}
+              className="text-muted-foreground hover:text-primary transition-colors mx-auto block"
+            >
+              Use a different number
+            </button>
+          </form>
+        )}
+
+        {/* Sign Up Link */}
+        <p className="text-center mt-6 text-muted-foreground">
+          Don't have an account?{" "}
+          <button
+            type="button"
+            onClick={() => navigate("/signup")}
+            className="text-primary font-medium hover:underline"
+          >
+            Sign up
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+};
+
+export default Login;
