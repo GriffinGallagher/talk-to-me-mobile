@@ -72,8 +72,15 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    // Check if a room already exists for this call request
-    const { data: existingCall } = await supabase
+    // Use service role for all database operations to handle atomicity
+    const supabaseServiceRole = createClient(
+      supabaseUrl,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    );
+
+    // Check if a room already exists for this call request (use service role for consistency)
+    const { data: existingCall } = await supabaseServiceRole
       .from("video_calls")
       .select("*")
       .eq("call_request_id", callRequestId)
@@ -93,50 +100,81 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    // Create a unique room name
-    const roomName = `ttm-${callRequestId.slice(0, 8)}-${Date.now()}`;
+    // Use a deterministic room name based on callRequestId to prevent duplicates
+    const roomName = `ttm-${callRequestId.slice(0, 8)}`;
 
-    console.log("Creating Daily room:", roomName);
+    console.log("Attempting to create/get Daily room:", roomName);
 
-    // Create room via Daily API
-    const dailyResponse = await fetch("https://api.daily.co/v1/rooms", {
-      method: "POST",
+    // Try to get existing Daily room first (in case another request created it)
+    let dailyRoom: { url: string; name: string } | null = null;
+    
+    const getRoomResponse = await fetch(`https://api.daily.co/v1/rooms/${roomName}`, {
+      method: "GET",
       headers: {
-        "Content-Type": "application/json",
         Authorization: `Bearer ${dailyApiKey}`,
       },
-      body: JSON.stringify({
-        name: roomName,
-        properties: {
-          max_participants: 2,
-          enable_chat: false,
-          enable_screenshare: false,
-          start_video_off: false,
-          start_audio_off: false,
-          exp: Math.floor(Date.now() / 1000) + 3600, // Expires in 1 hour
-        },
-      }),
     });
 
-    if (!dailyResponse.ok) {
-      const errorText = await dailyResponse.text();
-      console.error("Daily API error:", errorText);
-      throw new Error("Failed to create Daily room");
+    if (getRoomResponse.ok) {
+      dailyRoom = await getRoomResponse.json();
+      console.log("Found existing Daily room:", dailyRoom!.url);
+    } else {
+      // Room doesn't exist, create it
+      const createRoomResponse = await fetch("https://api.daily.co/v1/rooms", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${dailyApiKey}`,
+        },
+        body: JSON.stringify({
+          name: roomName,
+          properties: {
+            max_participants: 2,
+            enable_chat: false,
+            enable_screenshare: false,
+            start_video_off: false,
+            start_audio_off: false,
+            exp: Math.floor(Date.now() / 1000) + 3600, // Expires in 1 hour
+          },
+        }),
+      });
+
+      if (!createRoomResponse.ok) {
+        const errorText = await createRoomResponse.text();
+        // Check if it's a "room already exists" error
+        if (errorText.includes("already exists") || createRoomResponse.status === 400) {
+          // Try to get the room again
+          const retryGetResponse = await fetch(`https://api.daily.co/v1/rooms/${roomName}`, {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${dailyApiKey}`,
+            },
+          });
+          if (retryGetResponse.ok) {
+            dailyRoom = await retryGetResponse.json();
+            console.log("Retrieved room after conflict:", dailyRoom!.url);
+          } else {
+            console.error("Daily API error:", errorText);
+            throw new Error("Failed to create Daily room");
+          }
+        } else {
+          console.error("Daily API error:", errorText);
+          throw new Error("Failed to create Daily room");
+        }
+      } else {
+        dailyRoom = await createRoomResponse.json();
+        console.log("Daily room created:", dailyRoom!.url);
+      }
     }
 
-    const dailyRoom = await dailyResponse.json();
-    console.log("Daily room created:", dailyRoom.url);
+    if (!dailyRoom) {
+      throw new Error("Failed to get or create Daily room");
+    }
 
-    // Store the video call in the database using service role for insert
-    const supabaseServiceRole = createClient(
-      supabaseUrl,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    );
-
+    // Try to insert the video call record, handle conflict if it already exists
     const { data: videoCall, error: insertError } = await supabaseServiceRole
       .from("video_calls")
-      .insert({
+      .upsert({
         call_request_id: callRequestId,
         daily_room_name: roomName,
         daily_room_url: dailyRoom.url,
@@ -144,11 +182,36 @@ const handler = async (req: Request): Promise<Response> => {
         participant_2: participant2,
         queue_type: queueType || "local",
         status: "active",
+      }, {
+        onConflict: "call_request_id",
+        ignoreDuplicates: false,
       })
       .select()
       .single();
 
     if (insertError) {
+      // If upsert fails, try to fetch the existing record
+      console.log("Upsert returned error, fetching existing:", insertError.message);
+      const { data: existingVideoCall } = await supabaseServiceRole
+        .from("video_calls")
+        .select("*")
+        .eq("call_request_id", callRequestId)
+        .eq("status", "active")
+        .single();
+
+      if (existingVideoCall) {
+        console.log("Returning existing video call after upsert conflict:", existingVideoCall.id);
+        return new Response(
+          JSON.stringify({
+            success: true,
+            roomName: existingVideoCall.daily_room_name,
+            roomUrl: existingVideoCall.daily_room_url,
+            videoCallId: existingVideoCall.id,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+      
       console.error("Insert error:", insertError);
       throw new Error("Failed to save video call");
     }
