@@ -11,7 +11,6 @@ import MainMenu from "./pages/MainMenu";
 import LocalQueue from "./pages/LocalQueue";
 import NationalQueue from "./pages/NationalQueue";
 import ViewLikes from "./pages/ViewLikes";
-import Requests from "./pages/Requests";
 import WaitingRoom from "./pages/WaitingRoom";
 import NotFound from "./pages/NotFound";
 
@@ -33,8 +32,8 @@ const App = () => (
           <Route path="/local-queue" element={<LocalQueue />} />
           <Route path="/national-queue" element={<NationalQueue />} />
           <Route path="/view-likes" element={<ViewLikes />} />
-          <Route path="/requests" element={<Requests />} />
           <Route path="/waiting-room" element={<WaitingRoom />} />
+          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

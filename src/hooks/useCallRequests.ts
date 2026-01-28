@@ -7,6 +7,9 @@ interface CallRequest {
   from_user_id: string;
   to_user_id: string;
   status: string;
+  queue_type: string;
+  city: string | null;
+  state: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -21,22 +24,40 @@ interface RequestWithProfile extends CallRequest {
   };
 }
 
-export function useCallRequests(userId: string | null) {
+interface UseCallRequestsOptions {
+  queueType: "local" | "national";
+  city?: string | null;
+  state?: string | null;
+}
+
+export function useCallRequests(userId: string | null, options?: UseCallRequestsOptions) {
   const [incomingRequests, setIncomingRequests] = useState<RequestWithProfile[]>([]);
   const [outgoingRequest, setOutgoingRequest] = useState<CallRequest | null>(null);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
-  // Fetch incoming pending requests
+  const queueType = options?.queueType || "local";
+  const city = options?.city;
+  const state = options?.state;
+
+  // Fetch incoming pending requests filtered by queue type and location
   const fetchIncomingRequests = async () => {
     if (!userId) return;
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("call_requests")
       .select("*")
       .eq("to_user_id", userId)
       .eq("status", "pending")
+      .eq("queue_type", queueType)
       .order("created_at", { ascending: false });
+
+    // For local queue, also filter by city and state
+    if (queueType === "local" && city && state) {
+      query = query.eq("city", city).eq("state", state);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       console.error("Error fetching incoming requests:", error);
@@ -81,7 +102,7 @@ export function useCallRequests(userId: string | null) {
   };
 
   // Send a call request
-  const sendRequest = async (toUserId: string) => {
+  const sendRequest = async (toUserId: string, requestCity?: string, requestState?: string) => {
     if (!userId) return false;
 
     setLoading(true);
@@ -92,6 +113,9 @@ export function useCallRequests(userId: string | null) {
           from_user_id: userId,
           to_user_id: toUserId,
           status: "pending",
+          queue_type: queueType,
+          city: queueType === "local" ? (requestCity || city) : null,
+          state: queueType === "local" ? (requestState || state) : null,
         });
 
       if (error) {
@@ -210,7 +234,7 @@ export function useCallRequests(userId: string | null) {
     fetchOutgoingRequest();
 
     const channel = supabase
-      .channel("call_requests_changes")
+      .channel(`call_requests_${queueType}_${userId}`)
       .on(
         "postgres_changes",
         {
@@ -240,7 +264,7 @@ export function useCallRequests(userId: string | null) {
     return () => {
       channel.unsubscribe();
     };
-  }, [userId]);
+  }, [userId, queueType, city, state]);
 
   return {
     incomingRequests,

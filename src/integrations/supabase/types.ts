@@ -16,25 +16,34 @@ export type Database = {
     Tables: {
       call_requests: {
         Row: {
+          city: string | null
           created_at: string
           from_user_id: string
           id: string
+          queue_type: string
+          state: string | null
           status: string
           to_user_id: string
           updated_at: string
         }
         Insert: {
+          city?: string | null
           created_at?: string
           from_user_id: string
           id?: string
+          queue_type?: string
+          state?: string | null
           status?: string
           to_user_id: string
           updated_at?: string
         }
         Update: {
+          city?: string | null
           created_at?: string
           from_user_id?: string
           id?: string
+          queue_type?: string
+          state?: string | null
           status?: string
           to_user_id?: string
           updated_at?: string

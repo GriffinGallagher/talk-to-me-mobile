@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ProfileCard } from "./ProfileCard";
 import { ChevronLeft, ChevronRight, Users, Phone } from "lucide-react";
-import { useCallRequests } from "@/hooks/useCallRequests";
 
 interface OnlineUser {
   id: string;
@@ -20,12 +19,20 @@ interface ProfileBrowserProps {
   city: string;
   state: string;
   currentUserId: string | null;
+  onSendRequest: (toUserId: string) => Promise<boolean>;
+  loading?: boolean;
 }
 
-export function ProfileBrowser({ users, city, state, currentUserId }: ProfileBrowserProps) {
+export function ProfileBrowser({ 
+  users, 
+  city, 
+  state, 
+  currentUserId, 
+  onSendRequest,
+  loading = false 
+}: ProfileBrowserProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const navigate = useNavigate();
-  const { sendRequest, loading } = useCallRequests(currentUserId);
 
   const goToPrevious = () => {
     setCurrentIndex((prev) => (prev > 0 ? prev - 1 : users.length - 1));
@@ -39,7 +46,7 @@ export function ProfileBrowser({ users, city, state, currentUserId }: ProfileBro
     if (!currentUserId || users.length === 0) return;
     
     const targetUser = users[currentIndex];
-    const success = await sendRequest(targetUser.user_id);
+    const success = await onSendRequest(targetUser.user_id);
     if (success) {
       navigate("/waiting-room");
     }
