@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ProfileCard } from "./ProfileCard";
-import { ChevronLeft, ChevronRight, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Users, Phone } from "lucide-react";
+import { useCallRequests } from "@/hooks/useCallRequests";
 
 interface OnlineUser {
   id: string;
@@ -17,10 +19,13 @@ interface ProfileBrowserProps {
   users: OnlineUser[];
   city: string;
   state: string;
+  currentUserId: string | null;
 }
 
-export function ProfileBrowser({ users, city, state }: ProfileBrowserProps) {
+export function ProfileBrowser({ users, city, state, currentUserId }: ProfileBrowserProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const navigate = useNavigate();
+  const { sendRequest, loading } = useCallRequests(currentUserId);
 
   const goToPrevious = () => {
     setCurrentIndex((prev) => (prev > 0 ? prev - 1 : users.length - 1));
@@ -28,6 +33,16 @@ export function ProfileBrowser({ users, city, state }: ProfileBrowserProps) {
 
   const goToNext = () => {
     setCurrentIndex((prev) => (prev < users.length - 1 ? prev + 1 : 0));
+  };
+
+  const handleSendRequest = async () => {
+    if (!currentUserId || users.length === 0) return;
+    
+    const targetUser = users[currentIndex];
+    const success = await sendRequest(targetUser.user_id);
+    if (success) {
+      navigate("/waiting-room");
+    }
   };
 
   if (users.length === 0) {
@@ -67,6 +82,18 @@ export function ProfileBrowser({ users, city, state }: ProfileBrowserProps) {
           city={currentUser.city}
           state={currentUser.state}
         />
+      </div>
+
+      {/* Request Button */}
+      <div className="flex justify-center mt-4">
+        <Button
+          onClick={handleSendRequest}
+          disabled={loading}
+          className="btn-primary-gradient rounded-full px-8 py-6 text-lg gap-2"
+        >
+          <Phone className="w-5 h-5" />
+          {loading ? "Sending..." : "Request Call"}
+        </Button>
       </div>
 
       {/* Navigation */}

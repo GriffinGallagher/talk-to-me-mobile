@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { LogOut, MapPin, Globe, Heart, ChevronRight } from "lucide-react";
+import { LogOut, MapPin, Globe, Heart, ChevronRight, Inbox } from "lucide-react";
 
 interface Profile {
   first_name: string;
@@ -99,7 +99,15 @@ const MainMenu = () => {
       bgColor: "bg-accent/10",
     },
     {
-      title: "View Likes",
+      title: "Requests",
+      description: "View incoming call requests",
+      icon: Inbox,
+      route: "/requests",
+      color: "text-secondary",
+      bgColor: "bg-secondary/10",
+    },
+    {
+      title: "Matches",
       description: "See who's interested in you",
       icon: Heart,
       route: "/view-likes",
