@@ -152,7 +152,7 @@ const Login = () => {
         description: "You've successfully logged in.",
       });
 
-      navigate("/home");
+      navigate("/main-menu");
     } catch (error: any) {
       console.error("Verification error:", error);
       toast({
