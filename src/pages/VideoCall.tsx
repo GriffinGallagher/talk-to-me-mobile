@@ -33,7 +33,8 @@ const VideoCall = () => {
   const joinAttemptedRef = useRef(false);
   const joinNotifiedRef = useRef(false);
   const activatedRef = useRef(false);
-  const timerStartedRef = useRef(false);
+  const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const callEndedRef = useRef(false);
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +44,12 @@ const VideoCall = () => {
   const [videoCallId, setVideoCallId] = useState<string | null>(null);
   const [userDisplayName, setUserDisplayName] = useState<string>("Guest");
   const [partnerId, setPartnerId] = useState<string | null>(null);
+  const [isInviter, setIsInviter] = useState(false);
   
-  // Timer state
+  // Timer state - synced from database
   const [timeRemaining, setTimeRemaining] = useState(CALL_DURATION_SECONDS);
+  const [callStartedAt, setCallStartedAt] = useState<string | null>(null);
+  const [callDurationSeconds, setCallDurationSeconds] = useState(CALL_DURATION_SECONDS);
   
   // Action states
   const [hasLiked, setHasLiked] = useState(false);
@@ -55,6 +59,14 @@ const VideoCall = () => {
   const callRequestId = searchParams.get("requestId");
   const queueType = searchParams.get("queue") || "local";
   const returnRoute = `/${queueType}-queue`;
+
+  // Calculate remaining time from authoritative start time
+  const calculateRemainingTime = useCallback((startedAt: string, duration: number): number => {
+    const startTime = new Date(startedAt).getTime();
+    const now = Date.now();
+    const elapsed = Math.floor((now - startTime) / 1000);
+    return Math.max(0, duration - elapsed);
+  }, []);
 
   // Handle Like action
   const handleLike = useCallback(async () => {
@@ -68,7 +80,7 @@ const VideoCall = () => {
         action_type: "like",
       });
       
-      if (error && error.code !== "23505") { // Ignore duplicate key error
+      if (error && error.code !== "23505") {
         throw error;
       }
       
@@ -132,11 +144,10 @@ const VideoCall = () => {
       
       if (error) throw error;
       
-      // Also block the user (ignore errors if already blocked)
       await supabase.from("blocks").insert({
         blocker_id: user.id,
         blocked_user_id: partnerId,
-      }); // Ignore errors if already blocked
+      });
       
       toast({
         title: "User Reported",
@@ -154,6 +165,43 @@ const VideoCall = () => {
     }
   }, [user, partnerId, videoCallId, toast]);
 
+  // End the call - update database
+  const endCall = useCallback(async () => {
+    if (callEndedRef.current) return;
+    callEndedRef.current = true;
+
+    console.log("Ending call - isInviter:", isInviter);
+
+    // Clear the timer interval
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+
+    // Only the inviter updates the database to end the call
+    if (isInviter) {
+      console.log("Inviter ending call - updating database");
+      
+      if (videoCallId) {
+        await supabase
+          .from("video_calls")
+          .update({ status: "ended", ended_at: new Date().toISOString() })
+          .eq("id", videoCallId);
+      }
+
+      if (callRequestId) {
+        // Use 'accepted' instead of 'completed' to avoid constraint violation
+        await supabase
+          .from("call_requests")
+          .update({ 
+            inviter_ready: false,
+            invitee_ready: false
+          })
+          .eq("id", callRequestId);
+      }
+    }
+  }, [isInviter, videoCallId, callRequestId]);
+
   const handleLeaveCall = useCallback(async () => {
     if (dailyRef.current) {
       try {
@@ -164,31 +212,15 @@ const VideoCall = () => {
       }
     }
 
-    // Mark the video call as ended
-    if (videoCallId) {
-      await supabase
-        .from("video_calls")
-        .update({ status: "ended", ended_at: new Date().toISOString() })
-        .eq("id", videoCallId);
-    }
-
-    // Mark the call request as completed
-    if (callRequestId) {
-      await supabase
-        .from("call_requests")
-        .update({ 
-          status: "completed",
-          inviter_ready: false,
-          invitee_ready: false
-        })
-        .eq("id", callRequestId);
-    }
-
+    await endCall();
     navigate(returnRoute);
-  }, [callRequestId, videoCallId, navigate, returnRoute]);
+  }, [endCall, navigate, returnRoute]);
 
-  // Auto-end call when timer reaches 0
+  // Auto-end call when timer reaches 0 - only inviter triggers this
   const handleTimerEnd = useCallback(async () => {
+    if (callEndedRef.current) return;
+    
+    console.log("Timer ended - isInviter:", isInviter);
     setCallState("ended");
     
     toast({
@@ -196,32 +228,61 @@ const VideoCall = () => {
       description: "The call has ended. Check your Likes to see if you matched!",
     });
 
+    // Only inviter triggers the actual call end
+    if (isInviter) {
+      await endCall();
+    }
+
     // Small delay before leaving to show the toast
     setTimeout(() => {
-      handleLeaveCall();
-    }, 2000);
-  }, [handleLeaveCall, toast]);
-
-  // 30-second call timer - starts when callState becomes "active"
-  useEffect(() => {
-    if (callState !== "active" || timerStartedRef.current) return;
-    
-    timerStartedRef.current = true;
-    console.log("Starting 30-second call timer");
-
-    const interval = setInterval(() => {
-      setTimeRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleTimerEnd();
-          return 0;
+      if (dailyRef.current) {
+        try {
+          dailyRef.current.leave();
+          dailyRef.current.destroy();
+        } catch (e) {
+          console.error("Error leaving call:", e);
         }
-        return prev - 1;
-      });
+      }
+      navigate(returnRoute);
+    }, 2000);
+  }, [isInviter, endCall, toast, navigate, returnRoute]);
+
+  // Timer effect - calculates remaining time from authoritative start time
+  useEffect(() => {
+    if (callState !== "active" || !callStartedAt) return;
+    
+    console.log("Starting synchronized timer from:", callStartedAt);
+
+    // Calculate initial remaining time
+    const initialRemaining = calculateRemainingTime(callStartedAt, callDurationSeconds);
+    setTimeRemaining(initialRemaining);
+
+    if (initialRemaining <= 0) {
+      handleTimerEnd();
+      return;
+    }
+
+    // Update timer every second based on authoritative start time
+    timerIntervalRef.current = setInterval(() => {
+      const remaining = calculateRemainingTime(callStartedAt, callDurationSeconds);
+      setTimeRemaining(remaining);
+      
+      if (remaining <= 0) {
+        if (timerIntervalRef.current) {
+          clearInterval(timerIntervalRef.current);
+          timerIntervalRef.current = null;
+        }
+        handleTimerEnd();
+      }
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, [callState, handleTimerEnd]);
+    return () => {
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+        timerIntervalRef.current = null;
+      }
+    };
+  }, [callState, callStartedAt, callDurationSeconds, calculateRemainingTime, handleTimerEnd]);
 
   // Notify backend that we have joined the Daily room
   const notifyJoined = useCallback(async (vcId: string) => {
@@ -238,6 +299,11 @@ const VideoCall = () => {
         console.error("Failed to notify join:", error);
       } else {
         console.log("Join notification response:", data);
+        // If we get call timing info back, use it
+        if (data?.callStartedAt) {
+          setCallStartedAt(data.callStartedAt);
+          setCallDurationSeconds(data.callDurationSeconds || CALL_DURATION_SECONDS);
+        }
       }
     } catch (err) {
       console.error("Error notifying join:", err);
@@ -258,7 +324,7 @@ const VideoCall = () => {
 
     const { data: current, error: readErr } = await supabase
       .from("video_calls")
-      .select("status")
+      .select("status, call_started_at, call_duration_seconds")
       .eq("id", videoCallId)
       .maybeSingle();
 
@@ -269,7 +335,11 @@ const VideoCall = () => {
     }
 
     if (current?.status === "active") {
-      console.log("Video call already active");
+      console.log("Video call already active - syncing timer");
+      if (current.call_started_at) {
+        setCallStartedAt(current.call_started_at);
+        setCallDurationSeconds(current.call_duration_seconds || CALL_DURATION_SECONDS);
+      }
       return;
     }
 
@@ -294,7 +364,7 @@ const VideoCall = () => {
     (async () => {
       const { data, error } = await supabase
         .from("video_calls")
-        .select("status")
+        .select("status, call_started_at, call_duration_seconds")
         .eq("id", videoCallId)
         .maybeSingle();
       if (error) {
@@ -304,6 +374,10 @@ const VideoCall = () => {
       if (data?.status === "active") {
         setCallState("active");
         setLoading(false);
+        if (data.call_started_at) {
+          setCallStartedAt(data.call_started_at);
+          setCallDurationSeconds(data.call_duration_seconds || CALL_DURATION_SECONDS);
+        }
       }
     })();
 
@@ -319,18 +393,44 @@ const VideoCall = () => {
         },
         (payload) => {
           console.log("Video call update:", payload.new);
-          const newStatus = (payload.new as any).status;
+          const newData = payload.new as any;
+          const newStatus = newData.status;
+          
           if (newStatus === "active") {
             console.log("Call is now active!");
             setCallState("active");
             setLoading(false);
+            // Sync timer from authoritative source
+            if (newData.call_started_at) {
+              setCallStartedAt(newData.call_started_at);
+              setCallDurationSeconds(newData.call_duration_seconds || CALL_DURATION_SECONDS);
+            }
           } else if (newStatus === "ended") {
-            // Partner ended the call
-            toast({
-              title: "Call ended",
-              description: "The other person ended the call.",
-            });
-            handleLeaveCall();
+            // Call ended (by inviter or partner left)
+            if (!callEndedRef.current) {
+              callEndedRef.current = true;
+              toast({
+                title: "Call ended",
+                description: "The call has ended.",
+              });
+              // Clear timer
+              if (timerIntervalRef.current) {
+                clearInterval(timerIntervalRef.current);
+                timerIntervalRef.current = null;
+              }
+              // Leave after a brief delay
+              setTimeout(() => {
+                if (dailyRef.current) {
+                  try {
+                    dailyRef.current.leave();
+                    dailyRef.current.destroy();
+                  } catch (e) {
+                    console.error("Error leaving call:", e);
+                  }
+                }
+                navigate(returnRoute);
+              }, 1500);
+            }
           }
         }
       )
@@ -339,7 +439,7 @@ const VideoCall = () => {
     return () => {
       channel.unsubscribe();
     };
-  }, [videoCallId, toast, handleLeaveCall]);
+  }, [videoCallId, toast, navigate, returnRoute]);
 
   useEffect(() => {
     if (callState === "active") {
@@ -410,6 +510,11 @@ const VideoCall = () => {
         if (callRequest.from_user_id !== user.id && callRequest.to_user_id !== user.id) {
           throw new Error("You are not a participant in this call");
         }
+
+        // Determine if current user is the inviter (authoritative timer)
+        const userIsInviter = callRequest.from_user_id === user.id;
+        setIsInviter(userIsInviter);
+        console.log("User is inviter (authoritative timer):", userIsInviter);
 
         // Set partner ID for like/report actions
         const partner = callRequest.from_user_id === user.id 
@@ -506,7 +611,7 @@ const VideoCall = () => {
 
             const { data: currentCall } = await supabase
               .from("video_calls")
-              .select("status")
+              .select("status, call_started_at, call_duration_seconds")
               .eq("id", data.videoCallId)
               .maybeSingle();
             
@@ -514,6 +619,11 @@ const VideoCall = () => {
               console.log("Call already active - showing video UI immediately");
               setCallState("active");
               setLoading(false);
+              // Sync timer from database
+              if (currentCall.call_started_at) {
+                setCallStartedAt(currentCall.call_started_at);
+                setCallDurationSeconds(currentCall.call_duration_seconds || CALL_DURATION_SECONDS);
+              }
             } else {
               setCallState((prev) => prev === "active" ? "active" : "waiting_for_partner");
             }
@@ -570,6 +680,9 @@ const VideoCall = () => {
     return () => {
       if (dailyRef.current) {
         dailyRef.current.destroy();
+      }
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
       }
     };
   }, [callRequestId, user, queueType, handleLeaveCall, toast, notifyJoined, tryActivateCallFromParticipants]);

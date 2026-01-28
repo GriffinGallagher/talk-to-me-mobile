@@ -233,7 +233,9 @@ export type Database = {
       }
       video_calls: {
         Row: {
+          call_duration_seconds: number | null
           call_request_id: string
+          call_started_at: string | null
           created_at: string
           daily_room_name: string
           daily_room_url: string
@@ -247,7 +249,9 @@ export type Database = {
           status: string
         }
         Insert: {
+          call_duration_seconds?: number | null
           call_request_id: string
+          call_started_at?: string | null
           created_at?: string
           daily_room_name: string
           daily_room_url: string
@@ -261,7 +265,9 @@ export type Database = {
           status?: string
         }
         Update: {
+          call_duration_seconds?: number | null
           call_request_id?: string
+          call_started_at?: string | null
           created_at?: string
           daily_room_name?: string
           daily_room_url?: string
