@@ -28,8 +28,8 @@ const GENDER_OPTIONS = [
 ];
 
 const ORIENTATION_OPTIONS = [
-  { value: "heterosexual", label: "Heterosexual" },
-  { value: "homosexual", label: "Homosexual" },
+  { value: "heterosexual", label: "Straight" },
+  { value: "homosexual", label: "Gay" },
   { value: "queer", label: "Queer" },
 ];
 
