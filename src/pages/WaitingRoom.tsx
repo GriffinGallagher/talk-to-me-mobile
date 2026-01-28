@@ -96,12 +96,14 @@ const WaitingRoom = () => {
     }
   }, [outgoingRequest?.status, outgoingRequest?.id, navigate, returnRoute, queueType, toast, targetProfile?.first_name]);
 
-  // If no outgoing request, redirect back to the appropriate queue
+  // If no outgoing request exists (cancelled, ignored, or completed), redirect back
+  // But only if we're not in the middle of navigating to countdown
   useEffect(() => {
     if (userId && !outgoingRequest && !loading) {
+      // Give a brief delay to allow for navigation to countdown if request was just accepted
       const timeout = setTimeout(() => {
         navigate(returnRoute);
-      }, 1000);
+      }, 500);
       return () => clearTimeout(timeout);
     }
   }, [userId, outgoingRequest, loading, navigate, returnRoute]);
