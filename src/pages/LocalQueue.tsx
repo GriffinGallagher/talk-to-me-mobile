@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { LocationSelector } from "@/components/LocationSelector";
 import { ProfileBrowser } from "@/components/ProfileBrowser";
 import { RequestsList } from "@/components/RequestsList";
+import { NewRequestBanner } from "@/components/NewRequestBanner";
 import { useOnlinePresence } from "@/hooks/useOnlinePresence";
 import { useCallRequests } from "@/hooks/useCallRequests";
 
@@ -42,6 +43,8 @@ const LocalQueue = () => {
   const { 
     incomingRequests, 
     loading: requestLoading, 
+    previousRequestCount,
+    updatePreviousCount,
     sendRequest, 
     acceptRequest, 
     ignoreRequest 
@@ -50,6 +53,19 @@ const LocalQueue = () => {
     city: profile?.city,
     state: profile?.state,
   });
+
+  // Update previous count when switching to requests tab
+  const handleTabChange = (value: string) => {
+    setActiveTab(value);
+    if (value === "requests") {
+      updatePreviousCount();
+    }
+  };
+
+  const handleViewRequests = () => {
+    setActiveTab("requests");
+    updatePreviousCount();
+  };
 
   useEffect(() => {
     fetchProfile();
@@ -264,36 +280,46 @@ const LocalQueue = () => {
                 </Button>
               </div>
             ) : (
-              <>
-                {/* Tabs for Browse and Requests */}
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
-                  <TabsList className="grid w-full grid-cols-2 mb-4">
-                    <TabsTrigger value="browse" className="gap-2">
-                      <Users className="w-4 h-4" />
-                      Browse
-                    </TabsTrigger>
-                    <TabsTrigger value="requests" className="gap-2 relative">
-                      <Inbox className="w-4 h-4" />
-                      Requests
-                      {incomingRequests.length > 0 && (
-                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-primary-foreground text-xs rounded-full flex items-center justify-center">
-                          {incomingRequests.length}
-                        </span>
-                      )}
-                    </TabsTrigger>
-                  </TabsList>
+            <>
+              {/* Tabs for Browse and Requests */}
+              <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1 flex flex-col relative">
+                {/* New Request Banner - only show when on browse tab */}
+                {activeTab === "browse" && (
+                  <NewRequestBanner
+                    requestCount={incomingRequests.length}
+                    previousCount={previousRequestCount}
+                    queueType="local"
+                    onViewRequests={handleViewRequests}
+                  />
+                )}
+                
+                <TabsList className="grid w-full grid-cols-2 mb-4">
+                  <TabsTrigger value="browse" className="gap-2">
+                    <Users className="w-4 h-4" />
+                    Browse
+                  </TabsTrigger>
+                  <TabsTrigger value="requests" className="gap-2 relative">
+                    <Inbox className="w-4 h-4" />
+                    Requests
+                    {incomingRequests.length > 0 && (
+                      <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-primary-foreground text-xs rounded-full flex items-center justify-center">
+                        {incomingRequests.length}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                </TabsList>
 
-                  <TabsContent value="browse" className="flex-1 flex flex-col mt-0">
-                    <ProfileBrowser
-                      users={onlineUsers}
-                      city={profile.city}
-                      state={profile.state}
-                      currentUserId={profile.user_id}
-                      onSendRequest={handleSendRequest}
-                      loading={requestLoading}
-                      queueType="local"
-                    />
-                  </TabsContent>
+                <TabsContent value="browse" className="flex-1 flex flex-col mt-0">
+                  <ProfileBrowser
+                    users={onlineUsers}
+                    city={profile.city}
+                    state={profile.state}
+                    currentUserId={profile.user_id}
+                    onSendRequest={handleSendRequest}
+                    loading={requestLoading}
+                    queueType="local"
+                  />
+                </TabsContent>
 
                   <TabsContent value="requests" className="flex-1 mt-0">
                     <RequestsList

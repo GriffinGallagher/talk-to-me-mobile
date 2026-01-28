@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -34,11 +34,17 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
   const [incomingRequests, setIncomingRequests] = useState<RequestWithProfile[]>([]);
   const [outgoingRequest, setOutgoingRequest] = useState<CallRequest | null>(null);
   const [loading, setLoading] = useState(false);
+  const [previousRequestCount, setPreviousRequestCount] = useState(-1);
   const { toast } = useToast();
 
   const queueType = options?.queueType || "local";
   const city = options?.city;
   const state = options?.state;
+
+  // Track when incoming requests change to detect new ones
+  const updatePreviousCount = useCallback(() => {
+    setPreviousRequestCount(incomingRequests.length);
+  }, [incomingRequests.length]);
 
   // Fetch incoming pending requests filtered by queue type and location
   const fetchIncomingRequests = async () => {
@@ -270,6 +276,8 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     incomingRequests,
     outgoingRequest,
     loading,
+    previousRequestCount,
+    updatePreviousCount,
     sendRequest,
     acceptRequest,
     ignoreRequest,

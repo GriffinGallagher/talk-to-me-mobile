@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { ProfileBrowser } from "@/components/ProfileBrowser";
 import { RequestsList } from "@/components/RequestsList";
+import { NewRequestBanner } from "@/components/NewRequestBanner";
 import { useCallRequests } from "@/hooks/useCallRequests";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -44,12 +45,27 @@ const NationalQueue = () => {
   const { 
     incomingRequests, 
     loading: requestLoading, 
+    previousRequestCount,
+    updatePreviousCount,
     sendRequest, 
     acceptRequest, 
     ignoreRequest 
   } = useCallRequests(profile?.user_id || null, {
     queueType: "national",
   });
+
+  // Update previous count when switching to requests tab
+  const handleTabChange = (value: string) => {
+    setActiveTab(value);
+    if (value === "requests") {
+      updatePreviousCount();
+    }
+  };
+
+  const handleViewRequests = () => {
+    setActiveTab("requests");
+    updatePreviousCount();
+  };
 
   useEffect(() => {
     fetchProfile();
@@ -224,7 +240,17 @@ const NationalQueue = () => {
           ) : (
             <>
               {/* Tabs for Browse and Requests */}
-              <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
+              <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1 flex flex-col relative">
+                {/* New Request Banner - only show when on browse tab */}
+                {activeTab === "browse" && (
+                  <NewRequestBanner
+                    requestCount={incomingRequests.length}
+                    previousCount={previousRequestCount}
+                    queueType="national"
+                    onViewRequests={handleViewRequests}
+                  />
+                )}
+                
                 <TabsList className="grid w-full grid-cols-2 mb-4">
                   <TabsTrigger value="browse" className="gap-2">
                     <Users className="w-4 h-4" />
