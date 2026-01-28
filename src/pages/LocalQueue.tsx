@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, MapPin, Radio, Settings } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArrowLeft, MapPin, Radio, Settings, Users, Inbox } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { LocationSelector } from "@/components/LocationSelector";
 import { ProfileBrowser } from "@/components/ProfileBrowser";
+import { RequestsList } from "@/components/RequestsList";
 import { useOnlinePresence } from "@/hooks/useOnlinePresence";
+import { useCallRequests } from "@/hooks/useCallRequests";
 
 interface Profile {
   id: string;
@@ -28,12 +31,25 @@ const LocalQueue = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [showLocationEdit, setShowLocationEdit] = useState(false);
   const [isInQueue, setIsInQueue] = useState(false);
+  const [activeTab, setActiveTab] = useState("browse");
 
   const { onlineUsers, isOnline, trackPresence, untrackPresence } = useOnlinePresence(
     profile?.city || null,
     profile?.state || null,
     profile?.user_id || null
   );
+
+  const { 
+    incomingRequests, 
+    loading: requestLoading, 
+    sendRequest, 
+    acceptRequest, 
+    ignoreRequest 
+  } = useCallRequests(profile?.user_id || null, {
+    queueType: "local",
+    city: profile?.city,
+    state: profile?.state,
+  });
 
   useEffect(() => {
     fetchProfile();
@@ -131,6 +147,18 @@ const LocalQueue = () => {
       title: "You're offline",
       description: "You're no longer visible to others",
     });
+  };
+
+  const handleSendRequest = async (toUserId: string) => {
+    return await sendRequest(toUserId, profile?.city || undefined, profile?.state || undefined);
+  };
+
+  const handleAcceptRequest = async (requestId: string) => {
+    const success = await acceptRequest(requestId);
+    if (success) {
+      // TODO: Navigate to call room when video calls are implemented
+      navigate("/main-menu");
+    }
   };
 
   if (isLoading) {
@@ -237,13 +265,45 @@ const LocalQueue = () => {
               </div>
             ) : (
               <>
-                {/* Profile Browser */}
-                <ProfileBrowser
-                  users={onlineUsers}
-                  city={profile.city}
-                  state={profile.state}
-                  currentUserId={profile.user_id}
-                />
+                {/* Tabs for Browse and Requests */}
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
+                  <TabsList className="grid w-full grid-cols-2 mb-4">
+                    <TabsTrigger value="browse" className="gap-2">
+                      <Users className="w-4 h-4" />
+                      Browse
+                    </TabsTrigger>
+                    <TabsTrigger value="requests" className="gap-2 relative">
+                      <Inbox className="w-4 h-4" />
+                      Requests
+                      {incomingRequests.length > 0 && (
+                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-primary-foreground text-xs rounded-full flex items-center justify-center">
+                          {incomingRequests.length}
+                        </span>
+                      )}
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="browse" className="flex-1 flex flex-col mt-0">
+                    <ProfileBrowser
+                      users={onlineUsers}
+                      city={profile.city}
+                      state={profile.state}
+                      currentUserId={profile.user_id}
+                      onSendRequest={handleSendRequest}
+                      loading={requestLoading}
+                    />
+                  </TabsContent>
+
+                  <TabsContent value="requests" className="flex-1 mt-0">
+                    <RequestsList
+                      requests={incomingRequests}
+                      onAccept={handleAcceptRequest}
+                      onIgnore={ignoreRequest}
+                      loading={requestLoading}
+                      emptyMessage={`No requests from ${profile.city}`}
+                    />
+                  </TabsContent>
+                </Tabs>
 
                 {/* Leave Queue Button */}
                 <div className="mt-6 pt-4 border-t border-border">

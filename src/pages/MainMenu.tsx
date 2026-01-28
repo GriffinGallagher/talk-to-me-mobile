@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { LogOut, MapPin, Globe, Heart, ChevronRight, Inbox } from "lucide-react";
+import { LogOut, MapPin, Globe, Heart, ChevronRight } from "lucide-react";
 
 interface Profile {
   first_name: string;
@@ -97,14 +97,6 @@ const MainMenu = () => {
       route: "/national-queue",
       color: "text-accent",
       bgColor: "bg-accent/10",
-    },
-    {
-      title: "Requests",
-      description: "View incoming call requests",
-      icon: Inbox,
-      route: "/requests",
-      color: "text-secondary",
-      bgColor: "bg-secondary/10",
     },
     {
       title: "Matches",
