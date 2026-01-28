@@ -330,8 +330,13 @@ export type Database = {
       }
     }
     Functions: {
+      get_blocked_user_ids: { Args: { user_uuid: string }; Returns: string[] }
       get_user_city: { Args: { user_uuid: string }; Returns: string }
       get_user_state: { Args: { user_uuid: string }; Returns: string }
+      is_blocked_pair: {
+        Args: { user_a: string; user_b: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

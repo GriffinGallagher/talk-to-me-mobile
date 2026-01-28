@@ -79,6 +79,27 @@ const handler = async (req: Request): Promise<Response> => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
+    // =====================================================
+    // BLOCK CHECK: Prevent blocked users from entering calls
+    // =====================================================
+    const { data: blockExists, error: blockError } = await supabaseServiceRole
+      .from("blocks")
+      .select("id")
+      .or(`and(blocker_id.eq.${participant1},blocked_user_id.eq.${participant2}),and(blocker_id.eq.${participant2},blocked_user_id.eq.${participant1})`)
+      .maybeSingle();
+
+    if (blockError) {
+      console.error("Error checking blocks:", blockError);
+    }
+
+    if (blockExists) {
+      console.log("Block exists between participants - preventing room creation");
+      return new Response(
+        JSON.stringify({ error: "Cannot create call - user is blocked" }),
+        { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
     // Check if a room already exists for this call request (any status)
     const { data: existingCall } = await supabaseServiceRole
       .from("video_calls")
