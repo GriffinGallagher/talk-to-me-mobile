@@ -1,0 +1,258 @@
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+
+interface CallRequest {
+  id: string;
+  from_user_id: string;
+  to_user_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RequestWithProfile extends CallRequest {
+  profile?: {
+    first_name: string;
+    age: number;
+    city: string | null;
+    state: string | null;
+    gender: string | null;
+  };
+}
+
+export function useCallRequests(userId: string | null) {
+  const [incomingRequests, setIncomingRequests] = useState<RequestWithProfile[]>([]);
+  const [outgoingRequest, setOutgoingRequest] = useState<CallRequest | null>(null);
+  const [loading, setLoading] = useState(false);
+  const { toast } = useToast();
+
+  // Fetch incoming pending requests
+  const fetchIncomingRequests = async () => {
+    if (!userId) return;
+
+    const { data, error } = await supabase
+      .from("call_requests")
+      .select("*")
+      .eq("to_user_id", userId)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Error fetching incoming requests:", error);
+      return;
+    }
+
+    // Fetch profile info for each request
+    const requestsWithProfiles: RequestWithProfile[] = [];
+    for (const request of data || []) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("first_name, age, city, state, gender")
+        .eq("user_id", request.from_user_id)
+        .maybeSingle();
+
+      requestsWithProfiles.push({
+        ...request,
+        profile: profile || undefined,
+      });
+    }
+
+    setIncomingRequests(requestsWithProfiles);
+  };
+
+  // Fetch outgoing pending request
+  const fetchOutgoingRequest = async () => {
+    if (!userId) return;
+
+    const { data, error } = await supabase
+      .from("call_requests")
+      .select("*")
+      .eq("from_user_id", userId)
+      .eq("status", "pending")
+      .maybeSingle();
+
+    if (error) {
+      console.error("Error fetching outgoing request:", error);
+      return;
+    }
+
+    setOutgoingRequest(data);
+  };
+
+  // Send a call request
+  const sendRequest = async (toUserId: string) => {
+    if (!userId) return false;
+
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from("call_requests")
+        .insert({
+          from_user_id: userId,
+          to_user_id: toUserId,
+          status: "pending",
+        });
+
+      if (error) {
+        if (error.code === "23505") {
+          toast({
+            title: "Request already sent",
+            description: "You already have a pending request to this user.",
+            variant: "destructive",
+          });
+        } else {
+          throw error;
+        }
+        return false;
+      }
+
+      await fetchOutgoingRequest();
+      return true;
+    } catch (error: any) {
+      console.error("Error sending request:", error);
+      toast({
+        title: "Error",
+        description: "Failed to send request.",
+        variant: "destructive",
+      });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Accept a request
+  const acceptRequest = async (requestId: string) => {
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from("call_requests")
+        .update({ status: "accepted" })
+        .eq("id", requestId);
+
+      if (error) throw error;
+
+      await fetchIncomingRequests();
+      return true;
+    } catch (error: any) {
+      console.error("Error accepting request:", error);
+      toast({
+        title: "Error",
+        description: "Failed to accept request.",
+        variant: "destructive",
+      });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Ignore a request
+  const ignoreRequest = async (requestId: string) => {
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from("call_requests")
+        .update({ status: "ignored" })
+        .eq("id", requestId);
+
+      if (error) throw error;
+
+      await fetchIncomingRequests();
+      return true;
+    } catch (error: any) {
+      console.error("Error ignoring request:", error);
+      toast({
+        title: "Error",
+        description: "Failed to ignore request.",
+        variant: "destructive",
+      });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Cancel outgoing request
+  const cancelRequest = async () => {
+    if (!outgoingRequest) return false;
+
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from("call_requests")
+        .update({ status: "cancelled" })
+        .eq("id", outgoingRequest.id);
+
+      if (error) throw error;
+
+      setOutgoingRequest(null);
+      return true;
+    } catch (error: any) {
+      console.error("Error cancelling request:", error);
+      toast({
+        title: "Error",
+        description: "Failed to cancel request.",
+        variant: "destructive",
+      });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Subscribe to realtime changes
+  useEffect(() => {
+    if (!userId) return;
+
+    fetchIncomingRequests();
+    fetchOutgoingRequest();
+
+    const channel = supabase
+      .channel("call_requests_changes")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "call_requests",
+          filter: `to_user_id=eq.${userId}`,
+        },
+        () => {
+          fetchIncomingRequests();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "call_requests",
+          filter: `from_user_id=eq.${userId}`,
+        },
+        () => {
+          fetchOutgoingRequest();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [userId]);
+
+  return {
+    incomingRequests,
+    outgoingRequest,
+    loading,
+    sendRequest,
+    acceptRequest,
+    ignoreRequest,
+    cancelRequest,
+    refetch: () => {
+      fetchIncomingRequests();
+      fetchOutgoingRequest();
+    },
+  };
+}

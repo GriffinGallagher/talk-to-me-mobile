@@ -242,6 +242,7 @@ const LocalQueue = () => {
                   users={onlineUsers}
                   city={profile.city}
                   state={profile.state}
+                  currentUserId={profile.user_id}
                 />
 
                 {/* Leave Queue Button */}
