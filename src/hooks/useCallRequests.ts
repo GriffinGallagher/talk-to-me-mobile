@@ -129,6 +129,22 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
 
     setLoading(true);
     try {
+      // Pre-check: Verify the target user is not blocked (either direction)
+      const { data: blockExists } = await supabase
+        .from("blocks")
+        .select("id")
+        .or(`and(blocker_id.eq.${userId},blocked_user_id.eq.${toUserId}),and(blocker_id.eq.${toUserId},blocked_user_id.eq.${userId})`)
+        .maybeSingle();
+
+      if (blockExists) {
+        toast({
+          title: "Cannot send request",
+          description: "This user is not available.",
+          variant: "destructive",
+        });
+        return false;
+      }
+
       const { error } = await supabase
         .from("call_requests")
         .insert({

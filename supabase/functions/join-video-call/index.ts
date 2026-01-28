@@ -84,6 +84,28 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
+    // =====================================================
+    // BLOCK CHECK: Prevent blocked users from joining calls
+    // =====================================================
+    const { data: blockExists, error: blockError } = await supabaseAdmin
+      .from("blocks")
+      .select("id")
+      .or(`and(blocker_id.eq.${videoCall.participant_1},blocked_user_id.eq.${videoCall.participant_2}),and(blocker_id.eq.${videoCall.participant_2},blocked_user_id.eq.${videoCall.participant_1})`)
+      .maybeSingle();
+
+    if (blockError) {
+      console.error("Error checking blocks:", blockError);
+    }
+
+    // Only block new joins - don't kick users out of active calls
+    if (blockExists && videoCall.status !== "active") {
+      console.log("Block exists between participants - preventing join");
+      return new Response(
+        JSON.stringify({ error: "Cannot join call - user is blocked" }),
+        { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
     // Determine which participant field to update
     const isParticipant1 = videoCall.participant_1 === userId;
     const updateField = isParticipant1 ? "participant_1_joined" : "participant_2_joined";
