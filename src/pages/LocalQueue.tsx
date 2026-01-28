@@ -36,11 +36,22 @@ const LocalQueue = () => {
   const [isInQueue, setIsInQueue] = useState(false);
   const [activeTab, setActiveTab] = useState("browse");
 
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+
   const { onlineUsers, isOnline, trackPresence, untrackPresence } = useOnlinePresence(
     profile?.city || null,
     profile?.state || null,
     profile?.user_id || null
   );
+
+  // Filter out blocked users from the online users list
+  const filteredOnlineUsers = onlineUsers.filter(
+    (user) => !blockedUserIds.includes(user.user_id)
+  );
+
+  const handleUserBlocked = (blockedUserId: string) => {
+    setBlockedUserIds((prev) => [...prev, blockedUserId]);
+  };
 
   const { 
     incomingRequests, 
@@ -317,13 +328,14 @@ const LocalQueue = () => {
 
                 <TabsContent value="browse" className="flex-1 flex flex-col mt-0">
                   <ProfileBrowser
-                    users={onlineUsers}
+                    users={filteredOnlineUsers}
                     city={profile.city}
                     state={profile.state}
                     currentUserId={profile.user_id}
                     onSendRequest={handleSendRequest}
                     loading={requestLoading}
                     queueType="local"
+                    onUserBlocked={handleUserBlocked}
                   />
                 </TabsContent>
 
