@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { LogOut, MapPin, Globe, Heart, ChevronRight } from "lucide-react";
+import { LogOut, MapPin, Globe, Heart, ChevronRight, Settings } from "lucide-react";
 
 interface Profile {
   first_name: string;
@@ -91,6 +91,14 @@ const MainMenu = () => {
       route: "/view-likes",
       color: "text-destructive",
       bgColor: "bg-destructive/10",
+    },
+    {
+      title: "Settings",
+      description: "Edit profile & manage blocked users",
+      icon: Settings,
+      route: "/settings",
+      color: "text-muted-foreground",
+      bgColor: "bg-muted",
     },
   ];
 

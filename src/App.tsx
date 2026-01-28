@@ -16,6 +16,7 @@ import ViewLikes from "./pages/ViewLikes";
 import WaitingRoom from "./pages/WaitingRoom";
 import VideoCall from "./pages/VideoCall";
 import CallCountdown from "./pages/CallCountdown";
+import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -41,6 +42,7 @@ const App = () => (
               <Route path="/waiting-room" element={<WaitingRoom />} />
               <Route path="/call-countdown" element={<CallCountdown />} />
               <Route path="/video-call" element={<VideoCall />} />
+              <Route path="/settings" element={<Settings />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
