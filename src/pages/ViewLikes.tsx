@@ -5,7 +5,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { ArrowLeft, Heart, User, Loader2, Phone } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowLeft, Heart, User, Loader2, Phone, Trash2 } from "lucide-react";
 
 interface LikeWithProfile {
   id: string;
@@ -25,9 +26,11 @@ interface LikeWithProfile {
 const ViewLikes = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { toast } = useToast();
   const [likes, setLikes] = useState<LikeWithProfile[]>([]);
   const [sentLikes, setSentLikes] = useState<LikeWithProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -148,6 +151,33 @@ const ViewLikes = () => {
     };
   }, [user]);
 
+  const handleDeleteLike = async (likeId: string) => {
+    setDeletingId(likeId);
+    
+    const { error } = await supabase
+      .from("likes")
+      .delete()
+      .eq("id", likeId);
+    
+    if (error) {
+      console.error("Error deleting like:", error);
+      toast({
+        title: "Error",
+        description: "Failed to remove like.",
+        variant: "destructive",
+      });
+    } else {
+      // Remove from local state immediately
+      setLikes((prev) => prev.filter((like) => like.id !== likeId));
+      toast({
+        title: "Removed",
+        description: "Like has been removed.",
+      });
+    }
+    
+    setDeletingId(null);
+  };
+
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
     return date.toLocaleDateString("en-US", {
@@ -158,61 +188,84 @@ const ViewLikes = () => {
     });
   };
 
-  const LikeCard = ({ like, isReceived }: { like: LikeWithProfile; isReceived: boolean }) => (
-    <Card className="overflow-hidden">
-      <CardContent className="p-4">
-        <div className="flex items-center gap-4">
-          {/* Photo */}
-          <div className="w-16 h-16 rounded-full overflow-hidden bg-muted flex-shrink-0">
-            {like.photo_url ? (
-              <img
-                src={like.photo_url}
-                alt={like.profile?.first_name || "User"}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <User className="w-8 h-8 text-muted-foreground" />
+  const LikeCard = ({ like, isReceived }: { like: LikeWithProfile; isReceived: boolean }) => {
+    const isDeleting = deletingId === like.id;
+    
+    return (
+      <Card className={`overflow-hidden transition-opacity duration-200 ${isDeleting ? "opacity-50" : ""}`}>
+        <CardContent className="p-4">
+          <div className="flex items-center gap-4">
+            {/* Photo */}
+            <div className="w-16 h-16 rounded-full overflow-hidden bg-muted flex-shrink-0">
+              {like.photo_url ? (
+                <img
+                  src={like.photo_url}
+                  alt={like.profile?.first_name || "User"}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <User className="w-8 h-8 text-muted-foreground" />
+                </div>
+              )}
+            </div>
+
+            {/* Info */}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-foreground truncate">
+                  {like.profile?.first_name || "Someone"}, {like.profile?.age || "?"}
+                </span>
+                <Heart className="w-4 h-4 text-pink-500 fill-pink-500 flex-shrink-0" />
+              </div>
+              {like.profile?.city && like.profile?.state && (
+                <p className="text-sm text-muted-foreground truncate">
+                  {like.profile.city}, {like.profile.state}
+                </p>
+              )}
+              {/* Show phone number only for received likes */}
+              {isReceived && like.profile?.phone_number && (
+                <a 
+                  href={`tel:${like.profile.phone_number}`}
+                  className="flex items-center gap-1.5 text-sm text-primary hover:underline mt-1"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>{like.profile.phone_number}</span>
+                </a>
+              )}
+              <p className="text-xs text-muted-foreground mt-1">
+                {isReceived ? "Received" : "Sent"} {formatDate(like.created_at)}
+              </p>
+            </div>
+
+            {/* Delete button for received likes */}
+            {isReceived && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="flex-shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                onClick={() => handleDeleteLike(like.id)}
+                disabled={isDeleting}
+              >
+                {isDeleting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
+              </Button>
+            )}
+
+            {/* Like badge - only show for sent likes since received has delete button */}
+            {!isReceived && (
+              <div className="px-2 py-1 rounded-full text-xs font-medium flex-shrink-0 bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300">
+                Like
               </div>
             )}
           </div>
-
-          {/* Info */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-foreground truncate">
-                {like.profile?.first_name || "Someone"}, {like.profile?.age || "?"}
-              </span>
-              <Heart className="w-4 h-4 text-pink-500 fill-pink-500 flex-shrink-0" />
-            </div>
-            {like.profile?.city && like.profile?.state && (
-              <p className="text-sm text-muted-foreground truncate">
-                {like.profile.city}, {like.profile.state}
-              </p>
-            )}
-            {/* Show phone number only for received likes */}
-            {isReceived && like.profile?.phone_number && (
-              <a 
-                href={`tel:${like.profile.phone_number}`}
-                className="flex items-center gap-1.5 text-sm text-primary hover:underline mt-1"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                <span>{like.profile.phone_number}</span>
-              </a>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">
-              {isReceived ? "Received" : "Sent"} {formatDate(like.created_at)}
-            </p>
-          </div>
-
-          {/* Like badge */}
-          <div className="px-2 py-1 rounded-full text-xs font-medium flex-shrink-0 bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300">
-            Like
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
+        </CardContent>
+      </Card>
+    );
+  };
 
   const EmptyState = ({ type }: { type: "received" | "sent" }) => (
     <div className="flex-1 flex flex-col items-center justify-center text-center py-12">
