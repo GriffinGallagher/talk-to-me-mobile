@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -98,8 +99,7 @@ const Settings = () => {
   const [firstName, setFirstName] = useState("");
   const [gender, setGender] = useState("");
   const [orientation, setOrientation] = useState("");
-  const [agePreferenceMin, setAgePreferenceMin] = useState<number>(18);
-  const [agePreferenceMax, setAgePreferenceMax] = useState<number>(55);
+  const [ageRange, setAgeRange] = useState<number[]>([18, 55]);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
 
   useEffect(() => {
@@ -126,8 +126,10 @@ const Settings = () => {
         setFirstName(profileData.first_name);
         setGender(profileData.gender || "");
         setOrientation(profileData.sexual_orientation || "");
-        setAgePreferenceMin(profileData.age_preference_min ?? 18);
-        setAgePreferenceMax(profileData.age_preference_max ?? 55);
+        setAgeRange([
+          profileData.age_preference_min ?? 18,
+          profileData.age_preference_max ?? 55
+        ]);
       }
 
       // Fetch existing photos
@@ -326,8 +328,8 @@ const Settings = () => {
           first_name: firstName.trim(),
           gender: gender || null,
           sexual_orientation: orientation || null,
-          age_preference_min: agePreferenceMin,
-          age_preference_max: agePreferenceMax,
+          age_preference_min: ageRange[0],
+          age_preference_max: ageRange[1],
         })
         .eq("user_id", user.id);
 
@@ -560,46 +562,24 @@ const Settings = () => {
               </Select>
             </div>
 
-            {/* Age Preferences */}
-            <div className="space-y-3">
-              <Label className="text-sm font-medium">Age Preference</Label>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Minimum</Label>
-                  <Select 
-                    value={agePreferenceMin.toString()} 
-                    onValueChange={(val) => setAgePreferenceMin(Number(val))}
-                  >
-                    <SelectTrigger className="input-mobile">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Array.from({ length: 38 }, (_, i) => 18 + i).map((age) => (
-                        <SelectItem key={age} value={age.toString()}>
-                          {age}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Maximum</Label>
-                  <Select 
-                    value={agePreferenceMax.toString()} 
-                    onValueChange={(val) => setAgePreferenceMax(Number(val))}
-                  >
-                    <SelectTrigger className="input-mobile">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Array.from({ length: 38 }, (_, i) => 18 + i).map((age) => (
-                        <SelectItem key={age} value={age.toString()}>
-                          {age === 55 ? "55+" : age}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+            {/* Age Preference */}
+            <div className="space-y-4">
+              <Label className="text-sm font-medium">
+                Age Preference: {ageRange[0]} - {ageRange[1] === 55 ? "55+" : ageRange[1]}
+              </Label>
+              <div className="px-2">
+                <Slider
+                  value={ageRange}
+                  onValueChange={setAgeRange}
+                  min={18}
+                  max={55}
+                  step={1}
+                  className="w-full"
+                />
+              </div>
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>18</span>
+                <span>55+</span>
               </div>
             </div>
 
