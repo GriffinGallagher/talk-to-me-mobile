@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { ArrowLeft, Heart, Send, User, Loader2 } from "lucide-react";
+import { ArrowLeft, Heart, User, Loader2, Phone } from "lucide-react";
 
 interface LikeWithProfile {
   id: string;
@@ -17,6 +17,7 @@ interface LikeWithProfile {
     age: number;
     city: string | null;
     state: string | null;
+    phone_number?: string;
   };
   photo_url?: string | null;
 }
@@ -61,7 +62,7 @@ const ViewLikes = () => {
       for (const like of receivedData || []) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("first_name, age, city, state")
+          .select("first_name, age, city, state, phone_number")
           .eq("user_id", like.from_user_id)
           .maybeSingle();
 
@@ -182,29 +183,31 @@ const ViewLikes = () => {
               <span className="font-semibold text-foreground truncate">
                 {like.profile?.first_name || "Someone"}, {like.profile?.age || "?"}
               </span>
-              {like.action_type === "like" ? (
-                <Heart className="w-4 h-4 text-pink-500 fill-pink-500 flex-shrink-0" />
-              ) : (
-                <Send className="w-4 h-4 text-blue-500 flex-shrink-0" />
-              )}
+              <Heart className="w-4 h-4 text-pink-500 fill-pink-500 flex-shrink-0" />
             </div>
             {like.profile?.city && like.profile?.state && (
               <p className="text-sm text-muted-foreground truncate">
                 {like.profile.city}, {like.profile.state}
               </p>
             )}
+            {/* Show phone number only for received likes */}
+            {isReceived && like.profile?.phone_number && (
+              <a 
+                href={`tel:${like.profile.phone_number}`}
+                className="flex items-center gap-1.5 text-sm text-primary hover:underline mt-1"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>{like.profile.phone_number}</span>
+              </a>
+            )}
             <p className="text-xs text-muted-foreground mt-1">
               {isReceived ? "Received" : "Sent"} {formatDate(like.created_at)}
             </p>
           </div>
 
-          {/* Action type badge */}
-          <div className={`px-2 py-1 rounded-full text-xs font-medium flex-shrink-0 ${
-            like.action_type === "like" 
-              ? "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300" 
-              : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-          }`}>
-            {like.action_type === "like" ? "Like" : "Info"}
+          {/* Like badge */}
+          <div className="px-2 py-1 rounded-full text-xs font-medium flex-shrink-0 bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300">
+            Like
           </div>
         </div>
       </CardContent>
@@ -214,19 +217,15 @@ const ViewLikes = () => {
   const EmptyState = ({ type }: { type: "received" | "sent" }) => (
     <div className="flex-1 flex flex-col items-center justify-center text-center py-12">
       <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mb-4">
-        {type === "received" ? (
-          <Heart className="w-10 h-10 text-muted-foreground" />
-        ) : (
-          <Send className="w-10 h-10 text-muted-foreground" />
-        )}
+        <Heart className="w-10 h-10 text-muted-foreground" />
       </div>
       <h3 className="text-lg font-medium text-foreground mb-1">
         {type === "received" ? "No likes yet" : "No likes sent"}
       </h3>
       <p className="text-sm text-muted-foreground max-w-xs">
         {type === "received" 
-          ? "When someone likes you or sends their info during a call, you'll see it here." 
-          : "When you like someone or send your info during a call, you'll see it here."}
+          ? "When someone likes you during a call, you'll see their contact info here." 
+          : "When you like someone during a call, you'll see it here."}
       </p>
     </div>
   );
