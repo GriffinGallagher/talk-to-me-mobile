@@ -43,6 +43,7 @@ export type Database = {
           age: number
           age_preference_max: number | null
           age_preference_min: number | null
+          city: string | null
           created_at: string
           email_verified: boolean
           first_name: string
@@ -52,6 +53,7 @@ export type Database = {
           phone_verified: boolean
           profile_setup_complete: boolean
           sexual_orientation: string | null
+          state: string | null
           updated_at: string
           user_id: string
         }
@@ -59,6 +61,7 @@ export type Database = {
           age: number
           age_preference_max?: number | null
           age_preference_min?: number | null
+          city?: string | null
           created_at?: string
           email_verified?: boolean
           first_name: string
@@ -68,6 +71,7 @@ export type Database = {
           phone_verified?: boolean
           profile_setup_complete?: boolean
           sexual_orientation?: string | null
+          state?: string | null
           updated_at?: string
           user_id: string
         }
@@ -75,6 +79,7 @@ export type Database = {
           age?: number
           age_preference_max?: number | null
           age_preference_min?: number | null
+          city?: string | null
           created_at?: string
           email_verified?: boolean
           first_name?: string
@@ -84,6 +89,7 @@ export type Database = {
           phone_verified?: boolean
           profile_setup_complete?: boolean
           sexual_orientation?: string | null
+          state?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -91,7 +97,42 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      browsable_profiles: {
+        Row: {
+          age: number | null
+          city: string | null
+          created_at: string | null
+          first_name: string | null
+          gender: string | null
+          id: string | null
+          sexual_orientation: string | null
+          state: string | null
+          user_id: string | null
+        }
+        Insert: {
+          age?: number | null
+          city?: string | null
+          created_at?: string | null
+          first_name?: string | null
+          gender?: string | null
+          id?: string | null
+          sexual_orientation?: string | null
+          state?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          age?: number | null
+          city?: string | null
+          created_at?: string | null
+          first_name?: string | null
+          gender?: string | null
+          id?: string | null
+          sexual_orientation?: string | null
+          state?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       [_ in never]: never
