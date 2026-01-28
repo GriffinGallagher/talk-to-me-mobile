@@ -79,13 +79,12 @@ const handler = async (req: Request): Promise<Response> => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    // Check if a room already exists for this call request (use service role for consistency)
+    // Check if a room already exists for this call request (any status)
     const { data: existingCall } = await supabaseServiceRole
       .from("video_calls")
       .select("*")
       .eq("call_request_id", callRequestId)
-      .eq("status", "active")
-      .single();
+      .maybeSingle();
 
     if (existingCall) {
       console.log("Returning existing room:", existingCall.daily_room_name);
@@ -199,8 +198,7 @@ const handler = async (req: Request): Promise<Response> => {
         .from("video_calls")
         .select("*")
         .eq("call_request_id", callRequestId)
-        .eq("status", "active")
-        .single();
+        .maybeSingle();
 
       if (existingVideoCall) {
         console.log("Returning existing video call after upsert conflict:", existingVideoCall.id);
