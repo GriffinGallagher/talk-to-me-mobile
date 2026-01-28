@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { 
   Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle,
-  Heart, Send, Flag, Clock
+  Heart, Flag, Clock
 } from "lucide-react";
 import {
   AlertDialog,
@@ -53,7 +53,6 @@ const VideoCall = () => {
   
   // Action states
   const [hasLiked, setHasLiked] = useState(false);
-  const [hasSentInfo, setHasSentInfo] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
 
   const callRequestId = searchParams.get("requestId");
@@ -98,37 +97,6 @@ const VideoCall = () => {
       });
     }
   }, [user, partnerId, videoCallId, hasLiked, toast]);
-
-  // Handle Send Info action
-  const handleSendInfo = useCallback(async () => {
-    if (!user || !partnerId || !videoCallId || hasSentInfo) return;
-    
-    try {
-      const { error } = await supabase.from("likes").insert({
-        from_user_id: user.id,
-        to_user_id: partnerId,
-        video_call_id: videoCallId,
-        action_type: "send_info",
-      });
-      
-      if (error && error.code !== "23505") {
-        throw error;
-      }
-      
-      setHasSentInfo(true);
-      toast({
-        title: "Info Sent!",
-        description: "They'll be able to see your contact info.",
-      });
-    } catch (err) {
-      console.error("Error sending info:", err);
-      toast({
-        title: "Error",
-        description: "Failed to send info.",
-        variant: "destructive",
-      });
-    }
-  }, [user, partnerId, videoCallId, hasSentInfo, toast]);
 
   // Handle Report action
   const handleReport = useCallback(async () => {
@@ -789,7 +757,7 @@ const VideoCall = () => {
             {/* Controls container with safe area */}
             <div className="relative px-4 pb-8 pt-16 pointer-events-auto">
               {/* Action buttons row */}
-              <div className="flex items-center justify-center gap-3 mb-4">
+              <div className="flex items-center justify-center gap-4 mb-4">
                 {/* Like button */}
                 <Button
                   variant="ghost"
@@ -803,21 +771,6 @@ const VideoCall = () => {
                   disabled={hasLiked}
                 >
                   <Heart className={`w-6 h-6 ${hasLiked ? "fill-current" : ""}`} />
-                </Button>
-
-                {/* Send Info button */}
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  className={`rounded-full w-14 h-14 backdrop-blur-md transition-all ${
-                    hasSentInfo 
-                      ? "bg-blue-500 text-white" 
-                      : "bg-white/20 hover:bg-white/30 text-white"
-                  }`}
-                  onClick={handleSendInfo}
-                  disabled={hasSentInfo}
-                >
-                  <Send className="w-6 h-6" />
                 </Button>
 
                 {/* Report button */}
