@@ -140,8 +140,8 @@ export function ProfileBrowser({
           state={currentUser.state}
         />
         
-        {/* Block/Report dropdown menu - positioned top right */}
-        <div className="absolute top-3 right-3 z-10">
+        {/* Block/Report dropdown menu - positioned top left */}
+        <div className="absolute top-3 left-3 z-10">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -153,7 +153,7 @@ export function ProfileBrowser({
                 <Flag className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuContent align="start" className="w-40">
               <DropdownMenuItem 
                 onClick={() => setShowBlockDialog(true)}
                 className="gap-2 cursor-pointer"
