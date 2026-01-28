@@ -131,6 +131,8 @@ const handler = async (req: Request): Promise<Response> => {
             max_participants: 2,
             enable_chat: false,
             enable_screenshare: false,
+            enable_knocking: false,
+            enable_prejoin_ui: false, // Skip the prejoin/haircheck screen
             start_video_off: false,
             start_audio_off: false,
             exp: Math.floor(Date.now() / 1000) + 3600, // Expires in 1 hour
