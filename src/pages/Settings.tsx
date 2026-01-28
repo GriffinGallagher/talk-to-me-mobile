@@ -41,6 +41,8 @@ interface Profile {
   sexual_orientation: string | null;
   city: string | null;
   state: string | null;
+  age_preference_min: number | null;
+  age_preference_max: number | null;
 }
 
 interface BlockedUser {
@@ -96,6 +98,8 @@ const Settings = () => {
   const [firstName, setFirstName] = useState("");
   const [gender, setGender] = useState("");
   const [orientation, setOrientation] = useState("");
+  const [agePreferenceMin, setAgePreferenceMin] = useState<number>(18);
+  const [agePreferenceMax, setAgePreferenceMax] = useState<number>(55);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
 
   useEffect(() => {
@@ -111,17 +115,19 @@ const Settings = () => {
     try {
       const { data: profileData, error } = await supabase
         .from("profiles")
-        .select("id, user_id, first_name, age, gender, sexual_orientation, city, state")
+        .select("id, user_id, first_name, age, gender, sexual_orientation, city, state, age_preference_min, age_preference_max")
         .eq("user_id", user.id)
         .maybeSingle();
 
       if (error) throw error;
 
       if (profileData) {
-        setProfile(profileData);
+        setProfile(profileData as Profile);
         setFirstName(profileData.first_name);
         setGender(profileData.gender || "");
         setOrientation(profileData.sexual_orientation || "");
+        setAgePreferenceMin(profileData.age_preference_min ?? 18);
+        setAgePreferenceMax(profileData.age_preference_max ?? 55);
       }
 
       // Fetch existing photos
@@ -320,6 +326,8 @@ const Settings = () => {
           first_name: firstName.trim(),
           gender: gender || null,
           sexual_orientation: orientation || null,
+          age_preference_min: agePreferenceMin,
+          age_preference_max: agePreferenceMax,
         })
         .eq("user_id", user.id);
 
@@ -550,6 +558,49 @@ const Settings = () => {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            {/* Age Preferences */}
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Age Preference</Label>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Minimum</Label>
+                  <Select 
+                    value={agePreferenceMin.toString()} 
+                    onValueChange={(val) => setAgePreferenceMin(Number(val))}
+                  >
+                    <SelectTrigger className="input-mobile">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 38 }, (_, i) => 18 + i).map((age) => (
+                        <SelectItem key={age} value={age.toString()}>
+                          {age}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Maximum</Label>
+                  <Select 
+                    value={agePreferenceMax.toString()} 
+                    onValueChange={(val) => setAgePreferenceMax(Number(val))}
+                  >
+                    <SelectTrigger className="input-mobile">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 38 }, (_, i) => 18 + i).map((age) => (
+                        <SelectItem key={age} value={age.toString()}>
+                          {age === 55 ? "55+" : age}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             </div>
 
             {/* Info Display */}
