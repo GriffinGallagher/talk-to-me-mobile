@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Phone, Mail, User, Calendar, Shield, ArrowRight } from "lucide-react";
+import { Phone, User, Calendar, Shield, ArrowRight } from "lucide-react";
 
 const SignUp = () => {
   const navigate = useNavigate();
@@ -14,7 +14,6 @@ const SignUp = () => {
   const [formData, setFormData] = useState({
     firstName: "",
     age: "",
-    email: "",
     phoneNumber: "",
     password: "",
   });
@@ -25,11 +24,9 @@ const SignUp = () => {
   };
 
   const formatPhoneNumber = (phone: string): string => {
-    // Remove all non-digit characters except +
     const cleaned = phone.replace(/[^\d+]/g, "");
-    // Ensure it starts with + for international format
     if (!cleaned.startsWith("+")) {
-      return `+1${cleaned}`; // Default to US
+      return `+1${cleaned}`;
     }
     return cleaned;
   };
@@ -64,7 +61,6 @@ const SignUp = () => {
       sessionStorage.setItem("signupData", JSON.stringify({
         firstName: formData.firstName.trim(),
         age: parseInt(formData.age, 10),
-        email: formData.email.trim(),
         phoneNumber: formattedPhone,
         password: formData.password,
       }));
@@ -145,23 +141,6 @@ const SignUp = () => {
               required
               min={18}
               max={100}
-            />
-          </div>
-
-          {/* Email */}
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-sm font-medium flex items-center gap-2">
-              <Mail className="w-4 h-4 text-primary" />
-              Email
-            </Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="you@example.com"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="input-mobile"
-              required
             />
           </div>
 
