@@ -27,7 +27,7 @@ const VerifyEmail = () => {
             .update({ email_verified: true })
             .eq("user_id", session.user.id);
           
-          navigate("/home");
+          navigate("/profile-setup");
           return;
         }
       }
@@ -48,9 +48,9 @@ const VerifyEmail = () => {
           
           toast({
             title: "Email verified!",
-            description: "Welcome to Talk To Me!",
+            description: "Let's set up your profile!",
           });
-          navigate("/home");
+          navigate("/profile-setup");
         }
       }
     );
@@ -103,9 +103,9 @@ const VerifyEmail = () => {
         
         toast({
           title: "Email verified!",
-          description: "Welcome to Talk To Me!",
+          description: "Let's set up your profile!",
         });
-        navigate("/home");
+        navigate("/profile-setup");
       } else {
         toast({
           title: "Not verified yet",

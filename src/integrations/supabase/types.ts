@@ -14,37 +14,76 @@ export type Database = {
   }
   public: {
     Tables: {
+      profile_photos: {
+        Row: {
+          created_at: string
+          display_order: number
+          id: string
+          storage_path: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          storage_path: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          storage_path?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           age: number
+          age_preference_max: number | null
+          age_preference_min: number | null
           created_at: string
           email_verified: boolean
           first_name: string
+          gender: string | null
           id: string
           phone_number: string
           phone_verified: boolean
+          profile_setup_complete: boolean
+          sexual_orientation: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
           age: number
+          age_preference_max?: number | null
+          age_preference_min?: number | null
           created_at?: string
           email_verified?: boolean
           first_name: string
+          gender?: string | null
           id?: string
           phone_number: string
           phone_verified?: boolean
+          profile_setup_complete?: boolean
+          sexual_orientation?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           age?: number
+          age_preference_max?: number | null
+          age_preference_min?: number | null
           created_at?: string
           email_verified?: boolean
           first_name?: string
+          gender?: string | null
           id?: string
           phone_number?: string
           phone_verified?: boolean
+          profile_setup_complete?: boolean
+          sexual_orientation?: string | null
           updated_at?: string
           user_id?: string
         }

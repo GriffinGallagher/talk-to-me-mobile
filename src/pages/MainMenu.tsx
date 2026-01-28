@@ -3,16 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { CheckCircle, LogOut, User } from "lucide-react";
+import { LogOut, User, Settings, Video } from "lucide-react";
 
 interface Profile {
   first_name: string;
-  age: number;
-  phone_verified: boolean;
-  email_verified: boolean;
 }
 
-const Home = () => {
+const MainMenu = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -27,17 +24,20 @@ const Home = () => {
         return;
       }
 
-      // Fetch profile
+      // Check if profile setup is complete
       const { data: profileData, error } = await supabase
         .from("profiles")
-        .select("first_name, age, phone_verified, email_verified")
+        .select("first_name, profile_setup_complete")
         .eq("user_id", session.user.id)
-        .single();
+        .maybeSingle();
 
       if (error) {
         console.error("Profile fetch error:", error);
+      } else if (!profileData?.profile_setup_complete) {
+        navigate("/profile-setup");
+        return;
       } else {
-        setProfile(profileData);
+        setProfile({ first_name: profileData.first_name });
       }
 
       setLoading(false);
@@ -99,51 +99,62 @@ const Home = () => {
           </Button>
         </div>
 
-        {/* Welcome Card */}
+        {/* Welcome */}
         <div className="card-elevated p-6 mb-6 animate-fade-in">
-          <div className="flex items-center gap-4 mb-6">
-            <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
-              <User className="w-8 h-8 text-primary" />
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 bg-primary/10 rounded-full flex items-center justify-center">
+              <User className="w-7 h-7 text-primary" />
             </div>
             <div>
               <h2 className="text-xl font-semibold text-foreground">
-                Welcome, {profile?.first_name}!
+                Hey, {profile?.first_name}!
               </h2>
-              <p className="text-muted-foreground">
-                You're all set up and ready to go
+              <p className="text-muted-foreground text-sm">
+                Ready to connect?
               </p>
-            </div>
-          </div>
-
-          {/* Verification Status */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 p-3 bg-accent/10 rounded-xl">
-              <CheckCircle className="w-5 h-5 text-accent" />
-              <span className="text-foreground">Phone verified</span>
-            </div>
-            <div className="flex items-center gap-3 p-3 bg-accent/10 rounded-xl">
-              <CheckCircle className="w-5 h-5 text-accent" />
-              <span className="text-foreground">Email verified</span>
             </div>
           </div>
         </div>
 
-        {/* Success Message */}
-        <div className="text-center animate-slide-up">
-          <div className="w-20 h-20 bg-accent/10 rounded-full flex items-center justify-center mx-auto mb-4">
-            <CheckCircle className="w-10 h-10 text-accent" />
+        {/* Main Menu Placeholder */}
+        <div className="flex-1 flex flex-col items-center justify-center text-center animate-slide-up">
+          <div className="w-24 h-24 bg-secondary rounded-full flex items-center justify-center mb-6">
+            <Video className="w-12 h-12 text-muted-foreground" />
           </div>
           <h3 className="text-xl font-semibold text-foreground mb-2">
-            Account Created Successfully!
+            Main Menu
           </h3>
-          <p className="text-muted-foreground">
-            Your account is fully verified and ready to use.
-            Video calling features coming soon!
+          <p className="text-muted-foreground max-w-xs">
+            Video calling features will appear here.
           </p>
+        </div>
+
+        {/* Bottom placeholder */}
+        <div className="mt-auto pt-6">
+          <div className="flex justify-center gap-8 text-muted-foreground">
+            <button className="flex flex-col items-center gap-1">
+              <div className="w-12 h-12 bg-secondary rounded-full flex items-center justify-center">
+                <Video className="w-5 h-5" />
+              </div>
+              <span className="text-xs">Calls</span>
+            </button>
+            <button className="flex flex-col items-center gap-1">
+              <div className="w-12 h-12 bg-secondary rounded-full flex items-center justify-center">
+                <User className="w-5 h-5" />
+              </div>
+              <span className="text-xs">Profile</span>
+            </button>
+            <button className="flex flex-col items-center gap-1">
+              <div className="w-12 h-12 bg-secondary rounded-full flex items-center justify-center">
+                <Settings className="w-5 h-5" />
+              </div>
+              <span className="text-xs">Settings</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 };
 
-export default Home;
+export default MainMenu;
