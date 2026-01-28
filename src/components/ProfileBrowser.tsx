@@ -197,17 +197,11 @@ export function ProfileBrowser({
             <ChevronLeft className="w-6 h-6" />
           </Button>
           
-          {/* Dots indicator */}
-          <div className="flex gap-1.5">
-            {users.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => setCurrentIndex(index)}
-                className={`w-2 h-2 rounded-full transition-colors ${
-                  index === currentIndex ? "bg-primary" : "bg-muted-foreground/30"
-                }`}
-              />
-            ))}
+          {/* Position indicator - scales to any queue size */}
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/80">
+            <span className="text-sm font-medium text-foreground">
+              {currentIndex + 1} / {users.length}
+            </span>
           </div>
 
           <Button
