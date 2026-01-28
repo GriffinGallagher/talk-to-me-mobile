@@ -249,6 +249,7 @@ const NationalQueue = () => {
                     currentUserId={profile?.user_id || null}
                     onSendRequest={handleSendRequest}
                     loading={requestLoading}
+                    queueType="national"
                   />
                 </TabsContent>
 
