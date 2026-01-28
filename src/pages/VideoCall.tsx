@@ -4,9 +4,24 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle } from "lucide-react";
+import { 
+  Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle,
+  Heart, Send, Flag, Clock
+} from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
-type CallState = "initializing" | "fetching_room" | "joining" | "waiting_for_partner" | "active" | "error";
+type CallState = "initializing" | "fetching_room" | "joining" | "waiting_for_partner" | "active" | "ended" | "error";
+
+const CALL_DURATION_SECONDS = 30;
 
 const VideoCall = () => {
   const navigate = useNavigate();
@@ -18,6 +33,7 @@ const VideoCall = () => {
   const joinAttemptedRef = useRef(false);
   const joinNotifiedRef = useRef(false);
   const activatedRef = useRef(false);
+  const timerStartedRef = useRef(false);
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,10 +42,117 @@ const VideoCall = () => {
   const [callState, setCallState] = useState<CallState>("initializing");
   const [videoCallId, setVideoCallId] = useState<string | null>(null);
   const [userDisplayName, setUserDisplayName] = useState<string>("Guest");
+  const [partnerId, setPartnerId] = useState<string | null>(null);
+  
+  // Timer state
+  const [timeRemaining, setTimeRemaining] = useState(CALL_DURATION_SECONDS);
+  
+  // Action states
+  const [hasLiked, setHasLiked] = useState(false);
+  const [hasSentInfo, setHasSentInfo] = useState(false);
+  const [showReportDialog, setShowReportDialog] = useState(false);
 
   const callRequestId = searchParams.get("requestId");
   const queueType = searchParams.get("queue") || "local";
   const returnRoute = `/${queueType}-queue`;
+
+  // Handle Like action
+  const handleLike = useCallback(async () => {
+    if (!user || !partnerId || !videoCallId || hasLiked) return;
+    
+    try {
+      const { error } = await supabase.from("likes").insert({
+        from_user_id: user.id,
+        to_user_id: partnerId,
+        video_call_id: videoCallId,
+        action_type: "like",
+      });
+      
+      if (error && error.code !== "23505") { // Ignore duplicate key error
+        throw error;
+      }
+      
+      setHasLiked(true);
+      toast({
+        title: "Liked!",
+        description: "They'll see your like in their Likes tab.",
+      });
+    } catch (err) {
+      console.error("Error liking:", err);
+      toast({
+        title: "Error",
+        description: "Failed to send like.",
+        variant: "destructive",
+      });
+    }
+  }, [user, partnerId, videoCallId, hasLiked, toast]);
+
+  // Handle Send Info action
+  const handleSendInfo = useCallback(async () => {
+    if (!user || !partnerId || !videoCallId || hasSentInfo) return;
+    
+    try {
+      const { error } = await supabase.from("likes").insert({
+        from_user_id: user.id,
+        to_user_id: partnerId,
+        video_call_id: videoCallId,
+        action_type: "send_info",
+      });
+      
+      if (error && error.code !== "23505") {
+        throw error;
+      }
+      
+      setHasSentInfo(true);
+      toast({
+        title: "Info Sent!",
+        description: "They'll be able to see your contact info.",
+      });
+    } catch (err) {
+      console.error("Error sending info:", err);
+      toast({
+        title: "Error",
+        description: "Failed to send info.",
+        variant: "destructive",
+      });
+    }
+  }, [user, partnerId, videoCallId, hasSentInfo, toast]);
+
+  // Handle Report action
+  const handleReport = useCallback(async () => {
+    if (!user || !partnerId || !videoCallId) return;
+    
+    try {
+      const { error } = await supabase.from("reports").insert({
+        reporter_id: user.id,
+        reported_user_id: partnerId,
+        video_call_id: videoCallId,
+        reason: "Reported during video call",
+      });
+      
+      if (error) throw error;
+      
+      // Also block the user (ignore errors if already blocked)
+      await supabase.from("blocks").insert({
+        blocker_id: user.id,
+        blocked_user_id: partnerId,
+      }); // Ignore errors if already blocked
+      
+      toast({
+        title: "User Reported",
+        description: "Thank you for your report. We'll review it.",
+      });
+      
+      setShowReportDialog(false);
+    } catch (err) {
+      console.error("Error reporting:", err);
+      toast({
+        title: "Error",
+        description: "Failed to submit report.",
+        variant: "destructive",
+      });
+    }
+  }, [user, partnerId, videoCallId, toast]);
 
   const handleLeaveCall = useCallback(async () => {
     if (dailyRef.current) {
@@ -41,25 +164,64 @@ const VideoCall = () => {
       }
     }
 
-    // Mark the call request as cancelled
+    // Mark the video call as ended
+    if (videoCallId) {
+      await supabase
+        .from("video_calls")
+        .update({ status: "ended", ended_at: new Date().toISOString() })
+        .eq("id", videoCallId);
+    }
+
+    // Mark the call request as completed
     if (callRequestId) {
       await supabase
         .from("call_requests")
         .update({ 
-          status: "cancelled",
+          status: "completed",
           inviter_ready: false,
           invitee_ready: false
         })
         .eq("id", callRequestId);
     }
 
+    navigate(returnRoute);
+  }, [callRequestId, videoCallId, navigate, returnRoute]);
+
+  // Auto-end call when timer reaches 0
+  const handleTimerEnd = useCallback(async () => {
+    setCallState("ended");
+    
     toast({
-      title: "Call ended",
-      description: "You have left the video call.",
+      title: "Time's up!",
+      description: "The call has ended. Check your Likes to see if you matched!",
     });
 
-    navigate(returnRoute);
-  }, [callRequestId, navigate, returnRoute, toast]);
+    // Small delay before leaving to show the toast
+    setTimeout(() => {
+      handleLeaveCall();
+    }, 2000);
+  }, [handleLeaveCall, toast]);
+
+  // 30-second call timer - starts when callState becomes "active"
+  useEffect(() => {
+    if (callState !== "active" || timerStartedRef.current) return;
+    
+    timerStartedRef.current = true;
+    console.log("Starting 30-second call timer");
+
+    const interval = setInterval(() => {
+      setTimeRemaining((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          handleTimerEnd();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [callState, handleTimerEnd]);
 
   // Notify backend that we have joined the Daily room
   const notifyJoined = useCallback(async (vcId: string) => {
@@ -89,14 +251,11 @@ const VideoCall = () => {
 
     const participants = dailyRef.current.participants?.() ?? {};
     const count = Object.values(participants).length;
-    // Daily includes local participant, so 2 means both users are present.
     if (count !== 2) return;
 
     activatedRef.current = true;
     console.log("Both participants detected in Daily (count=2) - activating video call in DB");
 
-    // Make DB the source of truth: set status=active once we observe 2 participants.
-    // Use an idempotent update (only if not already active) to prevent repeated writes.
     const { data: current, error: readErr } = await supabase
       .from("video_calls")
       .select("status")
@@ -132,7 +291,6 @@ const VideoCall = () => {
 
     console.log("Subscribing to video_calls changes for:", videoCallId);
 
-    // Fetch current status first (covers the case where it became active before we subscribed)
     (async () => {
       const { data, error } = await supabase
         .from("video_calls")
@@ -166,6 +324,13 @@ const VideoCall = () => {
             console.log("Call is now active!");
             setCallState("active");
             setLoading(false);
+          } else if (newStatus === "ended") {
+            // Partner ended the call
+            toast({
+              title: "Call ended",
+              description: "The other person ended the call.",
+            });
+            handleLeaveCall();
           }
         }
       )
@@ -174,7 +339,7 @@ const VideoCall = () => {
     return () => {
       channel.unsubscribe();
     };
-  }, [videoCallId]);
+  }, [videoCallId, toast, handleLeaveCall]);
 
   useEffect(() => {
     if (callState === "active") {
@@ -213,7 +378,6 @@ const VideoCall = () => {
         setCallState("initializing");
         console.log("Initializing call for request:", callRequestId);
 
-        // Fetch the call request to verify state
         const { data: callRequest, error: fetchError } = await supabase
           .from("call_requests")
           .select("*")
@@ -231,7 +395,6 @@ const VideoCall = () => {
           room_created: callRequest.room_created,
         });
 
-        // Check request status
         if (callRequest.status === "cancelled" || callRequest.status === "ignored") {
           throw new Error("Call was cancelled");
         }
@@ -240,19 +403,22 @@ const VideoCall = () => {
           throw new Error("Call request not accepted yet");
         }
 
-        // Verify both users are ready
         if (!callRequest.inviter_ready || !callRequest.invitee_ready) {
           throw new Error("Both users must be ready to join the call");
         }
 
-        // Verify current user is a participant
         if (callRequest.from_user_id !== user.id && callRequest.to_user_id !== user.id) {
           throw new Error("You are not a participant in this call");
         }
 
+        // Set partner ID for like/report actions
+        const partner = callRequest.from_user_id === user.id 
+          ? callRequest.to_user_id 
+          : callRequest.from_user_id;
+        setPartnerId(partner);
+
         setCallState("fetching_room");
 
-        // Fetch user's display name from profile
         const { data: profileData } = await supabase
           .from("profiles")
           .select("first_name")
@@ -263,7 +429,6 @@ const VideoCall = () => {
         setUserDisplayName(displayName);
         console.log("Using display name:", displayName);
 
-        // Get or create the Daily room
         const { data, error: roomError } = await supabase.functions.invoke("create-daily-room", {
           body: {
             callRequestId: callRequestId,
@@ -281,14 +446,10 @@ const VideoCall = () => {
         console.log("Got room URL:", data.roomUrl, "videoCallId:", data.videoCallId);
         setVideoCallId(data.videoCallId);
 
-        // IMPORTANT: treat reaching the VideoCall page as an explicit "arrived" signal.
-        // This keeps the WaitingRoom + Countdown flow as the gate, while activation remains DB-driven.
-        // Non-blocking and idempotent due to joinNotifiedRef.
         if (data.videoCallId) {
           void notifyJoined(data.videoCallId);
         }
 
-        // Mark room as created
         await supabase
           .from("call_requests")
           .update({ room_created: true })
@@ -296,7 +457,6 @@ const VideoCall = () => {
 
         setCallState("joining");
 
-        // Load Daily.co script dynamically
         if (!window.Daily) {
           const script = document.createElement("script");
           script.src = "https://unpkg.com/@daily-co/daily-js";
@@ -308,7 +468,6 @@ const VideoCall = () => {
           });
         }
 
-        // Wait for Daily to be available
         await new Promise<void>((resolve) => {
           const checkDaily = () => {
             if (window.Daily) {
@@ -320,7 +479,6 @@ const VideoCall = () => {
           checkDaily();
         });
 
-        // Create the call frame - only do this once
         if (callFrameRef.current && window.Daily && !joinAttemptedRef.current) {
           joinAttemptedRef.current = true;
           
@@ -329,27 +487,23 @@ const VideoCall = () => {
               width: "100%",
               height: "100%",
               border: "0",
-              borderRadius: "12px",
+              borderRadius: "0",
             },
             showLeaveButton: false,
-            showFullscreenButton: true,
-            // Skip the pre-join lobby UI - auto join immediately
+            showFullscreenButton: false,
             startVideoOff: false,
             startAudioOff: false,
           });
 
           dailyRef.current = callFrame;
 
-          // When WE successfully join the Daily room, notify backend
           callFrame.on("joined-meeting", async () => {
             console.log("We joined the Daily meeting");
             
-            // Notify backend that we joined
             if (data.videoCallId) {
               notifyJoined(data.videoCallId);
             }
 
-            // Check if the call is already active in the DB before setting to waiting_for_partner
             const { data: currentCall } = await supabase
               .from("video_calls")
               .select("status")
@@ -361,15 +515,12 @@ const VideoCall = () => {
               setCallState("active");
               setLoading(false);
             } else {
-              // Only show "waiting for partner" if not already active
               setCallState((prev) => prev === "active" ? "active" : "waiting_for_partner");
             }
 
-            // If the other participant is already in the room, activate immediately.
             void tryActivateCallFromParticipants();
           });
 
-          // Track when remote participants join (for logging)
           callFrame.on("participant-joined", (event: any) => {
             console.log("Participant joined:", event);
             void tryActivateCallFromParticipants();
@@ -377,14 +528,16 @@ const VideoCall = () => {
 
           callFrame.on("participant-left", (event: any) => {
             console.log("Participant left:", event);
-            // If someone leaves before activation, allow re-activation attempt later.
             activatedRef.current = false;
             if (event.participant && !event.participant.local) {
               toast({
-                title: "Partner left",
+                title: "Partner disconnected",
                 description: "The other person has left the call.",
               });
-              handleLeaveCall();
+              // Give a moment to show the toast, then leave
+              setTimeout(() => {
+                handleLeaveCall();
+              }, 1500);
             }
           });
 
@@ -398,9 +551,7 @@ const VideoCall = () => {
             setCallState("error");
           });
 
-          // Join the call with pre-filled display name (no lobby/prejoin UI)
           console.log("Joining Daily room:", data.roomUrl, "as", displayName);
-          // Do NOT await: Daily will emit `joined-meeting` when join is complete.
           callFrame.join({ 
             url: data.roomUrl,
             userName: displayName,
@@ -437,6 +588,11 @@ const VideoCall = () => {
     }
   };
 
+  // Format time remaining
+  const formatTime = (seconds: number) => {
+    return `0:${seconds.toString().padStart(2, "0")}`;
+  };
+
   if (error) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6">
@@ -469,92 +625,170 @@ const VideoCall = () => {
     }
   };
 
-  const showSpinner = callState !== "active" && callState !== "error";
+  const showSpinner = callState !== "active" && callState !== "error" && callState !== "ended";
   const showVideo = callState === "active";
 
   return (
-    <div className="fixed inset-0 bg-black">
-      {/* Full-screen Video Container */}
-      <div className="absolute inset-0">
-        {showSpinner && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background z-20">
-            <div className="text-center">
-              <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
-              <p className="text-muted-foreground">{getLoadingMessage()}</p>
+    <>
+      <div className="fixed inset-0 bg-black">
+        {/* Full-screen Video Container */}
+        <div className="absolute inset-0">
+          {showSpinner && (
+            <div className="absolute inset-0 flex items-center justify-center bg-background z-20">
+              <div className="text-center">
+                <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
+                <p className="text-muted-foreground">{getLoadingMessage()}</p>
+              </div>
+            </div>
+          )}
+          
+          {/* Daily iframe - fills entire screen */}
+          <div
+            ref={callFrameRef}
+            className={`absolute inset-0 transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+            style={{
+              width: "100%",
+              height: "100%",
+            }}
+          />
+        </div>
+
+        {/* Timer display - top center */}
+        {showVideo && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30">
+            <div className={`flex items-center gap-2 px-4 py-2 rounded-full backdrop-blur-md ${
+              timeRemaining <= 10 
+                ? "bg-red-500/80 text-white" 
+                : "bg-black/50 text-white"
+            }`}>
+              <Clock className="w-4 h-4" />
+              <span className="font-bold text-lg tabular-nums">{formatTime(timeRemaining)}</span>
             </div>
           </div>
         )}
-        
-        {/* Daily iframe - fills entire screen */}
-        <div
-          ref={callFrameRef}
-          className={`absolute inset-0 transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-          style={{
-            width: "100%",
-            height: "100%",
-          }}
-        />
-      </div>
 
-      {/* Floating Controls Overlay - positioned at bottom */}
-      {showVideo && (
-        <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none">
-          {/* Gradient fade for better visibility */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
-          
-          {/* Controls container with safe area */}
-          <div className="relative px-6 pb-8 pt-12 pointer-events-auto">
-            <div className="flex items-center justify-center gap-5">
-              {/* Video toggle */}
-              <Button
-                variant="ghost"
-                size="lg"
-                className={`rounded-full w-14 h-14 backdrop-blur-md transition-all ${
-                  isVideoOn 
-                    ? "bg-white/20 hover:bg-white/30 text-white" 
-                    : "bg-red-500/90 hover:bg-red-600 text-white"
-                }`}
-                onClick={toggleVideo}
-              >
-                {isVideoOn ? (
-                  <Video className="w-6 h-6" />
-                ) : (
-                  <VideoOff className="w-6 h-6" />
-                )}
-              </Button>
+        {/* Floating Controls Overlay - positioned at bottom */}
+        {showVideo && (
+          <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none">
+            {/* Gradient fade for better visibility */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" />
+            
+            {/* Controls container with safe area */}
+            <div className="relative px-4 pb-8 pt-16 pointer-events-auto">
+              {/* Action buttons row */}
+              <div className="flex items-center justify-center gap-3 mb-4">
+                {/* Like button */}
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className={`rounded-full w-14 h-14 backdrop-blur-md transition-all ${
+                    hasLiked 
+                      ? "bg-pink-500 text-white" 
+                      : "bg-white/20 hover:bg-white/30 text-white"
+                  }`}
+                  onClick={handleLike}
+                  disabled={hasLiked}
+                >
+                  <Heart className={`w-6 h-6 ${hasLiked ? "fill-current" : ""}`} />
+                </Button>
 
-              {/* Audio toggle */}
-              <Button
-                variant="ghost"
-                size="lg"
-                className={`rounded-full w-14 h-14 backdrop-blur-md transition-all ${
-                  isAudioOn 
-                    ? "bg-white/20 hover:bg-white/30 text-white" 
-                    : "bg-red-500/90 hover:bg-red-600 text-white"
-                }`}
-                onClick={toggleAudio}
-              >
-                {isAudioOn ? (
-                  <Mic className="w-6 h-6" />
-                ) : (
-                  <MicOff className="w-6 h-6" />
-                )}
-              </Button>
+                {/* Send Info button */}
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className={`rounded-full w-14 h-14 backdrop-blur-md transition-all ${
+                    hasSentInfo 
+                      ? "bg-blue-500 text-white" 
+                      : "bg-white/20 hover:bg-white/30 text-white"
+                  }`}
+                  onClick={handleSendInfo}
+                  disabled={hasSentInfo}
+                >
+                  <Send className="w-6 h-6" />
+                </Button>
 
-              {/* End call button - larger and red */}
-              <Button
-                variant="ghost"
-                size="lg"
-                className="rounded-full w-16 h-16 bg-red-500 hover:bg-red-600 text-white"
-                onClick={handleLeaveCall}
-              >
-                <PhoneOff className="w-7 h-7" />
-              </Button>
+                {/* Report button */}
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className="rounded-full w-14 h-14 backdrop-blur-md bg-white/20 hover:bg-orange-500/80 text-white transition-all"
+                  onClick={() => setShowReportDialog(true)}
+                >
+                  <Flag className="w-6 h-6" />
+                </Button>
+              </div>
+
+              {/* Media controls row */}
+              <div className="flex items-center justify-center gap-4">
+                {/* Video toggle */}
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className={`rounded-full w-12 h-12 backdrop-blur-md transition-all ${
+                    isVideoOn 
+                      ? "bg-white/20 hover:bg-white/30 text-white" 
+                      : "bg-red-500/90 hover:bg-red-600 text-white"
+                  }`}
+                  onClick={toggleVideo}
+                >
+                  {isVideoOn ? (
+                    <Video className="w-5 h-5" />
+                  ) : (
+                    <VideoOff className="w-5 h-5" />
+                  )}
+                </Button>
+
+                {/* End call button - larger and red */}
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className="rounded-full w-16 h-16 bg-red-500 hover:bg-red-600 text-white"
+                  onClick={handleLeaveCall}
+                >
+                  <PhoneOff className="w-7 h-7" />
+                </Button>
+
+                {/* Audio toggle */}
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className={`rounded-full w-12 h-12 backdrop-blur-md transition-all ${
+                    isAudioOn 
+                      ? "bg-white/20 hover:bg-white/30 text-white" 
+                      : "bg-red-500/90 hover:bg-red-600 text-white"
+                  }`}
+                  onClick={toggleAudio}
+                >
+                  {isAudioOn ? (
+                    <Mic className="w-5 h-5" />
+                  ) : (
+                    <MicOff className="w-5 h-5" />
+                  )}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+
+      {/* Report Dialog */}
+      <AlertDialog open={showReportDialog} onOpenChange={setShowReportDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Report User</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to report this user? This will also block them from appearing in your queue.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleReport} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Report & Block
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };
 
