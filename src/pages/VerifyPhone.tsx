@@ -9,7 +9,6 @@ import { Phone, ArrowLeft, RefreshCw } from "lucide-react";
 interface SignupData {
   firstName: string;
   age: number;
-  email: string;
   phoneNumber: string;
   password: string;
 }
@@ -49,13 +48,12 @@ const VerifyPhone = () => {
         throw new Error("Invalid verification code");
       }
 
-      // Create the user account
+      // Create the user account using phone number as email (auto-confirmed)
+      const pseudoEmail = `${signupData.phoneNumber.replace(/\+/g, '')}@phone.talktome.app`;
+      
       const { data: authData, error: signUpError } = await supabase.auth.signUp({
-        email: signupData.email,
+        email: pseudoEmail,
         password: signupData.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/verify-email`,
-        },
       });
 
       if (signUpError) throw signUpError;
@@ -68,11 +66,12 @@ const VerifyPhone = () => {
           age: signupData.age,
           phone_number: signupData.phoneNumber,
           phone_verified: true,
-          email_verified: false,
+          email_verified: true,
         });
 
         if (profileError) {
           console.error("Profile creation error:", profileError);
+          throw profileError;
         }
       }
 
@@ -81,10 +80,10 @@ const VerifyPhone = () => {
 
       toast({
         title: "Phone verified!",
-        description: "Please check your email to complete verification.",
+        description: "Let's set up your profile.",
       });
 
-      navigate("/verify-email");
+      navigate("/profile-setup");
     } catch (error: any) {
       console.error("Verification error:", error);
       toast({
