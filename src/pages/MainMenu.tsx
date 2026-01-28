@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { LogOut, User, Settings, Video } from "lucide-react";
+import { LogOut, MapPin, Globe, Heart, ChevronRight } from "lucide-react";
 
 interface Profile {
   first_name: string;
@@ -81,14 +81,46 @@ const MainMenu = () => {
     );
   }
 
+  const menuItems = [
+    {
+      title: "Local Queue",
+      description: "Connect with people nearby",
+      icon: MapPin,
+      route: "/local-queue",
+      color: "text-primary",
+      bgColor: "bg-primary/10",
+    },
+    {
+      title: "National Queue",
+      description: "Meet people across the country",
+      icon: Globe,
+      route: "/national-queue",
+      color: "text-accent",
+      bgColor: "bg-accent/10",
+    },
+    {
+      title: "View Likes",
+      description: "See who's interested in you",
+      icon: Heart,
+      route: "/view-likes",
+      color: "text-destructive",
+      bgColor: "bg-destructive/10",
+    },
+  ];
+
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
-          <h1 className="text-2xl font-bold font-display text-foreground">
-            Talk To Me
-          </h1>
+          <div>
+            <h1 className="text-2xl font-bold font-display text-foreground">
+              Talk To Me
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Hey, {profile?.first_name}!
+            </p>
+          </div>
           <Button
             variant="ghost"
             size="icon"
@@ -99,59 +131,32 @@ const MainMenu = () => {
           </Button>
         </div>
 
-        {/* Welcome */}
-        <div className="card-elevated p-6 mb-6 animate-fade-in">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 bg-primary/10 rounded-full flex items-center justify-center">
-              <User className="w-7 h-7 text-primary" />
-            </div>
-            <div>
-              <h2 className="text-xl font-semibold text-foreground">
-                Hey, {profile?.first_name}!
-              </h2>
-              <p className="text-muted-foreground text-sm">
-                Ready to connect?
-              </p>
-            </div>
-          </div>
+        {/* Menu Options */}
+        <div className="space-y-4 animate-fade-in">
+          {menuItems.map((item) => (
+            <button
+              key={item.route}
+              onClick={() => navigate(item.route)}
+              className="w-full card-elevated p-5 flex items-center gap-4 hover:scale-[1.02] transition-transform active:scale-[0.98]"
+            >
+              <div className={`w-14 h-14 ${item.bgColor} rounded-2xl flex items-center justify-center`}>
+                <item.icon className={`w-7 h-7 ${item.color}`} />
+              </div>
+              <div className="flex-1 text-left">
+                <h3 className="text-lg font-semibold text-foreground">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  {item.description}
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            </button>
+          ))}
         </div>
 
-        {/* Main Menu Placeholder */}
-        <div className="flex-1 flex flex-col items-center justify-center text-center animate-slide-up">
-          <div className="w-24 h-24 bg-secondary rounded-full flex items-center justify-center mb-6">
-            <Video className="w-12 h-12 text-muted-foreground" />
-          </div>
-          <h3 className="text-xl font-semibold text-foreground mb-2">
-            Main Menu
-          </h3>
-          <p className="text-muted-foreground max-w-xs">
-            Video calling features will appear here.
-          </p>
-        </div>
-
-        {/* Bottom placeholder */}
-        <div className="mt-auto pt-6">
-          <div className="flex justify-center gap-8 text-muted-foreground">
-            <button className="flex flex-col items-center gap-1">
-              <div className="w-12 h-12 bg-secondary rounded-full flex items-center justify-center">
-                <Video className="w-5 h-5" />
-              </div>
-              <span className="text-xs">Calls</span>
-            </button>
-            <button className="flex flex-col items-center gap-1">
-              <div className="w-12 h-12 bg-secondary rounded-full flex items-center justify-center">
-                <User className="w-5 h-5" />
-              </div>
-              <span className="text-xs">Profile</span>
-            </button>
-            <button className="flex flex-col items-center gap-1">
-              <div className="w-12 h-12 bg-secondary rounded-full flex items-center justify-center">
-                <Settings className="w-5 h-5" />
-              </div>
-              <span className="text-xs">Settings</span>
-            </button>
-          </div>
-        </div>
+        {/* Bottom Spacer */}
+        <div className="flex-1" />
       </div>
     </div>
   );

@@ -8,6 +8,9 @@ import VerifyPhone from "./pages/VerifyPhone";
 import Login from "./pages/Login";
 import ProfileSetup from "./pages/ProfileSetup";
 import MainMenu from "./pages/MainMenu";
+import LocalQueue from "./pages/LocalQueue";
+import NationalQueue from "./pages/NationalQueue";
+import ViewLikes from "./pages/ViewLikes";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -25,6 +28,9 @@ const App = () => (
           <Route path="/login" element={<Login />} />
           <Route path="/profile-setup" element={<ProfileSetup />} />
           <Route path="/main-menu" element={<MainMenu />} />
+          <Route path="/local-queue" element={<LocalQueue />} />
+          <Route path="/national-queue" element={<NationalQueue />} />
+          <Route path="/view-likes" element={<ViewLikes />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
