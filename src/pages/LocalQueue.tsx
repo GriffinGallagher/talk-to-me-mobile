@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowLeft, MapPin, Radio, Settings, Users, Inbox } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { LocationSelector } from "@/components/LocationSelector";
 import { ProfileBrowser } from "@/components/ProfileBrowser";
 import { RequestsList } from "@/components/RequestsList";
@@ -26,6 +27,7 @@ interface Profile {
 const LocalQueue = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
   
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -69,43 +71,42 @@ const LocalQueue = () => {
   };
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
-
-  const fetchProfile = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
+    const fetchProfile = async () => {
       if (!user) {
-        navigate("/login");
+        setIsLoading(false);
         return;
       }
 
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, user_id, first_name, age, gender, city, state")
-        .eq("user_id", user.id)
-        .maybeSingle();
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("id, user_id, first_name, age, gender, city, state")
+          .eq("user_id", user.id)
+          .maybeSingle();
 
-      if (error) throw error;
+        if (error) throw error;
 
-      if (data) {
-        setProfile(data);
-        // If no location set, show the location editor
-        if (!data.city || !data.state) {
-          setShowLocationEdit(true);
+        if (data) {
+          setProfile(data);
+          // If no location set, show the location editor
+          if (!data.city || !data.state) {
+            setShowLocationEdit(true);
+          }
         }
+      } catch (error) {
+        console.error("Error fetching profile:", error);
+        toast({
+          title: "Error",
+          description: "Failed to load profile",
+          variant: "destructive",
+        });
+      } finally {
+        setIsLoading(false);
       }
-    } catch (error) {
-      console.error("Error fetching profile:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load profile",
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    };
+
+    fetchProfile();
+  }, [user, toast]);
 
   const handleSaveLocation = async (city: string, state: string) => {
     if (!profile) return;

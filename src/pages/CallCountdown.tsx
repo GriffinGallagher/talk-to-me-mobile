@@ -1,12 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { User, MapPin, Globe, Check, Loader2 } from "lucide-react";
 
 const CallCountdown = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   
   const requestId = searchParams.get("requestId");
@@ -20,7 +22,6 @@ const CallCountdown = () => {
     state?: string | null;
   } | null>(null);
   const [partnerPhotoUrl, setPartnerPhotoUrl] = useState<string | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isInviter, setIsInviter] = useState(false);
   const [bothReady, setBothReady] = useState(false);
   const [waitingForPartner, setWaitingForPartner] = useState(true);
@@ -37,12 +38,9 @@ const CallCountdown = () => {
         return;
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        navigate("/login");
         return;
       }
-      setCurrentUserId(user.id);
 
       // Fetch the call request
       const { data: request, error } = await supabase
@@ -146,7 +144,7 @@ const CallCountdown = () => {
     };
 
     initialize();
-  }, [requestId, navigate, returnRoute, toast]);
+  }, [requestId, user, navigate, returnRoute, toast]);
 
   // Subscribe to request changes for ready status and cancellation
   useEffect(() => {
@@ -236,7 +234,7 @@ const CallCountdown = () => {
 
   // Handle leaving early / cancelling
   const handleCancel = useCallback(async () => {
-    if (!requestId || !currentUserId) return;
+    if (!requestId || !user) return;
 
     try {
       // Reset the ready states and cancel the request
@@ -259,7 +257,7 @@ const CallCountdown = () => {
       console.error("Cancel error:", error);
       navigate(returnRoute);
     }
-  }, [requestId, currentUserId, navigate, returnRoute, toast]);
+  }, [requestId, user, navigate, returnRoute, toast]);
 
   const QueueIcon = queueType === "national" ? Globe : MapPin;
   const queueLabel = queueType === "national" ? "National Queue" : "Local Queue";
