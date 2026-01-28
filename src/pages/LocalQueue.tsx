@@ -1,40 +1,263 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, MapPin } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { ArrowLeft, MapPin, Radio, Settings } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { LocationSelector } from "@/components/LocationSelector";
+import { ProfileBrowser } from "@/components/ProfileBrowser";
+import { useOnlinePresence } from "@/hooks/useOnlinePresence";
+
+interface Profile {
+  id: string;
+  user_id: string;
+  first_name: string;
+  age: number;
+  gender: string | null;
+  city: string | null;
+  state: string | null;
+}
 
 const LocalQueue = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [showLocationEdit, setShowLocationEdit] = useState(false);
+  const [isInQueue, setIsInQueue] = useState(false);
+
+  const { onlineUsers, isOnline, trackPresence, untrackPresence } = useOnlinePresence(
+    profile?.city || null,
+    profile?.state || null,
+    profile?.user_id || null
+  );
+
+  useEffect(() => {
+    fetchProfile();
+  }, []);
+
+  const fetchProfile = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        navigate("/login");
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, user_id, first_name, age, gender, city, state")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data) {
+        setProfile(data);
+        // If no location set, show the location editor
+        if (!data.city || !data.state) {
+          setShowLocationEdit(true);
+        }
+      }
+    } catch (error) {
+      console.error("Error fetching profile:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load profile",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSaveLocation = async (city: string, state: string) => {
+    if (!profile) return;
+
+    setIsSaving(true);
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ city, state })
+        .eq("user_id", profile.user_id);
+
+      if (error) throw error;
+
+      setProfile({ ...profile, city, state });
+      setShowLocationEdit(false);
+      toast({
+        title: "Location saved",
+        description: `Your location is set to ${city}, ${state}`,
+      });
+    } catch (error) {
+      console.error("Error saving location:", error);
+      toast({
+        title: "Error",
+        description: "Failed to save location",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleEnterQueue = async () => {
+    if (!profile || !profile.city || !profile.state) return;
+
+    setIsInQueue(true);
+    await trackPresence({
+      id: profile.id,
+      user_id: profile.user_id,
+      first_name: profile.first_name,
+      age: profile.age,
+      gender: profile.gender,
+      city: profile.city,
+      state: profile.state,
+    });
+
+    toast({
+      title: "You're online!",
+      description: `You're now visible to others in ${profile.city}, ${profile.state}`,
+    });
+  };
+
+  const handleLeaveQueue = async () => {
+    await untrackPresence();
+    setIsInQueue(false);
+    toast({
+      title: "You're offline",
+      description: "You're no longer visible to others",
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="screen-container">
+        <div className="flex-1 flex items-center justify-center">
+          <div className="animate-pulse text-muted-foreground">Loading...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
         {/* Header */}
-        <div className="flex items-center gap-4 mb-8">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate("/main-menu")}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-          <h1 className="text-2xl font-bold font-display text-foreground">
-            Local Queue
-          </h1>
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                if (isInQueue) handleLeaveQueue();
+                navigate("/main-menu");
+              }}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+            <h1 className="text-2xl font-bold font-display text-foreground">
+              Local Queue
+            </h1>
+          </div>
+          
+          {profile?.city && profile?.state && !showLocationEdit && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowLocationEdit(true)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <Settings className="w-5 h-5" />
+            </Button>
+          )}
         </div>
 
-        {/* Placeholder Content */}
-        <div className="flex-1 flex flex-col items-center justify-center text-center animate-fade-in">
-          <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mb-6">
-            <MapPin className="w-12 h-12 text-primary" />
+        {/* Location Edit Mode */}
+        {showLocationEdit && (
+          <Card className="mb-6 animate-fade-in">
+            <CardContent className="pt-6">
+              <LocationSelector
+                city={profile?.city || ""}
+                state={profile?.state || ""}
+                onSave={handleSaveLocation}
+                isLoading={isSaving}
+              />
+              {profile?.city && profile?.state && (
+                <Button
+                  variant="ghost"
+                  className="w-full mt-2"
+                  onClick={() => setShowLocationEdit(false)}
+                >
+                  Cancel
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Queue Content */}
+        {profile?.city && profile?.state && !showLocationEdit && (
+          <div className="flex-1 flex flex-col animate-fade-in">
+            {/* Location Display */}
+            <div className="flex items-center justify-between mb-4 p-3 bg-muted/50 rounded-lg">
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-primary" />
+                <span className="text-sm font-medium">
+                  {profile.city}, {profile.state}
+                </span>
+              </div>
+              {isInQueue && (
+                <div className="flex items-center gap-1.5">
+                  <Radio className="w-3 h-3 text-primary animate-pulse" />
+                  <span className="text-xs text-primary font-medium">Online</span>
+                </div>
+              )}
+            </div>
+
+            {/* Queue Actions */}
+            {!isInQueue ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center">
+                <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mb-6">
+                  <MapPin className="w-12 h-12 text-primary" />
+                </div>
+                <h2 className="text-xl font-semibold text-foreground mb-2">
+                  Ready to connect?
+                </h2>
+                <p className="text-muted-foreground max-w-xs mb-8">
+                  Go online to browse profiles and be visible to others in {profile.city}.
+                </p>
+                <Button size="lg" onClick={handleEnterQueue} className="px-8">
+                  Go Online
+                </Button>
+              </div>
+            ) : (
+              <>
+                {/* Profile Browser */}
+                <ProfileBrowser
+                  users={onlineUsers}
+                  city={profile.city}
+                  state={profile.state}
+                />
+
+                {/* Leave Queue Button */}
+                <div className="mt-6 pt-4 border-t border-border">
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={handleLeaveQueue}
+                  >
+                    Go Offline
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
-          <h2 className="text-xl font-semibold text-foreground mb-2">
-            Local Queue
-          </h2>
-          <p className="text-muted-foreground max-w-xs">
-            Connect with people in your area. Coming soon!
-          </p>
-        </div>
+        )}
       </div>
     </div>
   );
