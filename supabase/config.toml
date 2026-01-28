@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.join-video-call]
 verify_jwt = false
+
+[functions.get-blocked-users]
+verify_jwt = false
