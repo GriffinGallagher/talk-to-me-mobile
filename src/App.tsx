@@ -3,6 +3,8 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider } from "@/hooks/useAuth";
+import { AuthGuard } from "@/components/AuthGuard";
 import SignUp from "./pages/SignUp";
 import VerifyPhone from "./pages/VerifyPhone";
 import Login from "./pages/Login";
@@ -20,29 +22,32 @@ const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Navigate to="/signup" replace />} />
-          <Route path="/signup" element={<SignUp />} />
-          <Route path="/verify-phone" element={<VerifyPhone />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/profile-setup" element={<ProfileSetup />} />
-          <Route path="/main-menu" element={<MainMenu />} />
-          <Route path="/local-queue" element={<LocalQueue />} />
-          <Route path="/national-queue" element={<NationalQueue />} />
-          <Route path="/view-likes" element={<ViewLikes />} />
-          <Route path="/waiting-room" element={<WaitingRoom />} />
-          <Route path="/call-countdown" element={<CallCountdown />} />
-          <Route path="/video-call" element={<VideoCall />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
+    <AuthProvider>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <AuthGuard>
+            <Routes>
+              <Route path="/" element={<Navigate to="/login" replace />} />
+              <Route path="/signup" element={<SignUp />} />
+              <Route path="/verify-phone" element={<VerifyPhone />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/profile-setup" element={<ProfileSetup />} />
+              <Route path="/main-menu" element={<MainMenu />} />
+              <Route path="/local-queue" element={<LocalQueue />} />
+              <Route path="/national-queue" element={<NationalQueue />} />
+              <Route path="/view-likes" element={<ViewLikes />} />
+              <Route path="/waiting-room" element={<WaitingRoom />} />
+              <Route path="/call-countdown" element={<CallCountdown />} />
+              <Route path="/video-call" element={<VideoCall />} />
+              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </AuthGuard>
+        </BrowserRouter>
+      </TooltipProvider>
+    </AuthProvider>
   </QueryClientProvider>
 );
 

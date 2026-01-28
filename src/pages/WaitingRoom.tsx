@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { useCallRequests } from "@/hooks/useCallRequests";
 import { Button } from "@/components/ui/button";
 import { Loader2, User, X, MapPin, Globe } from "lucide-react";
@@ -9,10 +10,10 @@ import { useToast } from "@/hooks/use-toast";
 const WaitingRoom = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const queueType = (searchParams.get("queue") as "local" | "national") || "local";
   
-  const [userId, setUserId] = useState<string | null>(null);
   const [targetProfile, setTargetProfile] = useState<{
     first_name: string;
     age: number;
@@ -23,19 +24,7 @@ const WaitingRoom = () => {
 
   const returnRoute = queueType === "national" ? "/national-queue" : "/local-queue";
 
-  useEffect(() => {
-    const getUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        navigate("/login");
-        return;
-      }
-      setUserId(user.id);
-    };
-    getUser();
-  }, [navigate]);
-
-  const { outgoingRequest, cancelRequest, loading } = useCallRequests(userId, {
+  const { outgoingRequest, cancelRequest, loading } = useCallRequests(user?.id || null, {
     queueType,
   });
 
@@ -99,14 +88,14 @@ const WaitingRoom = () => {
   // If no outgoing request exists (cancelled, ignored, or completed), redirect back
   // But only if we're not in the middle of navigating to countdown
   useEffect(() => {
-    if (userId && !outgoingRequest && !loading) {
+    if (user && !outgoingRequest && !loading) {
       // Give a brief delay to allow for navigation to countdown if request was just accepted
       const timeout = setTimeout(() => {
         navigate(returnRoute);
       }, 500);
       return () => clearTimeout(timeout);
     }
-  }, [userId, outgoingRequest, loading, navigate, returnRoute]);
+  }, [user, outgoingRequest, loading, navigate, returnRoute]);
 
   const handleCancel = async () => {
     await cancelRequest();

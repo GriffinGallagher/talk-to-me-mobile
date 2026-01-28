@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { LogOut, MapPin, Globe, Heart, ChevronRight } from "lucide-react";
 
@@ -12,53 +13,38 @@ interface Profile {
 const MainMenu = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user, signOut } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session) {
-        navigate("/login");
+    const fetchProfile = async () => {
+      if (!user) {
+        setLoading(false);
         return;
       }
 
-      // Check if profile setup is complete
       const { data: profileData, error } = await supabase
         .from("profiles")
-        .select("first_name, profile_setup_complete")
-        .eq("user_id", session.user.id)
+        .select("first_name")
+        .eq("user_id", user.id)
         .maybeSingle();
 
       if (error) {
         console.error("Profile fetch error:", error);
-      } else if (!profileData?.profile_setup_complete) {
-        navigate("/profile-setup");
-        return;
-      } else {
+      } else if (profileData) {
         setProfile({ first_name: profileData.first_name });
       }
 
       setLoading(false);
     };
 
-    checkAuth();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (event === "SIGNED_OUT" || !session) {
-          navigate("/login");
-        }
-      }
-    );
-
-    return () => subscription.unsubscribe();
-  }, [navigate]);
+    fetchProfile();
+  }, [user]);
 
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut();
+      await signOut();
       toast({
         title: "Logged out",
         description: "You've been successfully logged out.",
