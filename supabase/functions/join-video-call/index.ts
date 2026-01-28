@@ -11,6 +11,8 @@ interface JoinRequest {
   videoCallId: string;
 }
 
+const CALL_DURATION_SECONDS = 30;
+
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -102,7 +104,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Refetch to check if both have joined
     const { data: updatedCall, error: refetchError } = await supabaseAdmin
       .from("video_calls")
-      .select("participant_1_joined, participant_2_joined, status")
+      .select("participant_1_joined, participant_2_joined, status, call_started_at")
       .eq("id", videoCallId)
       .single();
 
@@ -113,23 +115,35 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log("Updated call state:", updatedCall);
 
-    // If both joined, activate the call
+    // If both joined, activate the call and set the authoritative start time
     if (updatedCall.participant_1_joined && updatedCall.participant_2_joined && updatedCall.status !== "active") {
-      console.log("Both participants joined - activating call");
+      console.log("Both participants joined - activating call with authoritative start time");
+      
+      const callStartedAt = new Date().toISOString();
       
       const { error: activateError } = await supabaseAdmin
         .from("video_calls")
-        .update({ status: "active" })
+        .update({ 
+          status: "active",
+          call_started_at: callStartedAt,
+          call_duration_seconds: CALL_DURATION_SECONDS
+        })
         .eq("id", videoCallId);
 
       if (activateError) {
         console.error("Failed to activate call:", activateError);
       } else {
-        console.log("Call activated successfully");
+        console.log("Call activated successfully with start time:", callStartedAt);
       }
 
       return new Response(
-        JSON.stringify({ success: true, status: "active", bothJoined: true }),
+        JSON.stringify({ 
+          success: true, 
+          status: "active", 
+          bothJoined: true,
+          callStartedAt,
+          callDurationSeconds: CALL_DURATION_SECONDS
+        }),
         { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
@@ -138,7 +152,9 @@ const handler = async (req: Request): Promise<Response> => {
       JSON.stringify({ 
         success: true, 
         status: updatedCall.status,
-        bothJoined: updatedCall.participant_1_joined && updatedCall.participant_2_joined 
+        bothJoined: updatedCall.participant_1_joined && updatedCall.participant_2_joined,
+        callStartedAt: updatedCall.call_started_at,
+        callDurationSeconds: CALL_DURATION_SECONDS
       }),
       { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
