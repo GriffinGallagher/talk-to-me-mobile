@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { User, MapPin } from "lucide-react";
+import { User, MapPin, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 interface ProfileCardProps {
@@ -15,40 +14,102 @@ interface ProfileCardProps {
 }
 
 export function ProfileCard({ userId, firstName, age, gender, city, state }: ProfileCardProps) {
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
-    const fetchPhoto = async () => {
+    const fetchPhotos = async () => {
       const { data: photos } = await supabase
         .from("profile_photos")
         .select("storage_path")
         .eq("user_id", userId)
-        .order("display_order", { ascending: true })
-        .limit(1);
+        .order("display_order", { ascending: true });
 
       if (photos && photos.length > 0) {
-        const { data: urlData } = supabase.storage
-          .from("profile-photos")
-          .getPublicUrl(photos[0].storage_path);
+        const urls = photos.map((photo) => {
+          const { data: urlData } = supabase.storage
+            .from("profile-photos")
+            .getPublicUrl(photo.storage_path);
+          return urlData?.publicUrl || "";
+        }).filter(Boolean);
         
-        if (urlData) {
-          setPhotoUrl(urlData.publicUrl);
-        }
+        setPhotoUrls(urls);
       }
     };
 
-    fetchPhoto();
+    fetchPhotos();
   }, [userId]);
+
+  const handlePrevious = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : photoUrls.length - 1));
+  };
+
+  const handleNext = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentIndex((prev) => (prev < photoUrls.length - 1 ? prev + 1 : 0));
+  };
+
+  const totalPhotos = photoUrls.length;
+  const currentPhoto = photoUrls[currentIndex];
 
   return (
     <Card className="overflow-hidden bg-card border-border">
       <div className="aspect-[3/4] relative bg-muted">
-        {photoUrl ? (
-          <img
-            src={photoUrl}
-            alt={`${firstName}'s profile`}
-            className="w-full h-full object-cover"
-          />
+        {currentPhoto ? (
+          <>
+            <img
+              src={currentPhoto}
+              alt={`${firstName}'s profile photo ${currentIndex + 1}`}
+              className="w-full h-full object-cover transition-opacity duration-300"
+            />
+            
+            {/* Navigation arrows - only show if multiple photos */}
+            {totalPhotos > 1 && (
+              <>
+                <button
+                  onClick={handlePrevious}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center text-white transition-colors"
+                  aria-label="Previous photo"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  onClick={handleNext}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center text-white transition-colors"
+                  aria-label="Next photo"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+
+            {/* Position indicator */}
+            {totalPhotos > 0 && (
+              <div className="absolute top-3 right-3 px-2 py-1 rounded-full bg-black/50 text-white text-xs font-medium">
+                {currentIndex + 1}/{totalPhotos}
+              </div>
+            )}
+
+            {/* Dot indicators */}
+            {totalPhotos > 1 && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 flex gap-1.5">
+                {photoUrls.map((_, index) => (
+                  <button
+                    key={index}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCurrentIndex(index);
+                    }}
+                    className={`w-2 h-2 rounded-full transition-colors ${
+                      index === currentIndex ? "bg-white" : "bg-white/50"
+                    }`}
+                    aria-label={`Go to photo ${index + 1}`}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-muted">
             <User className="w-24 h-24 text-muted-foreground/30" />
@@ -56,10 +117,10 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
         )}
         
         {/* Gradient overlay for text readability */}
-        <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 to-transparent pointer-events-none" />
         
         {/* Profile info overlay */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 text-white">
+        <div className="absolute bottom-0 left-0 right-0 p-4 text-white pointer-events-none">
           <h3 className="text-2xl font-bold">
             {firstName}, {age}
           </h3>
