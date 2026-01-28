@@ -131,6 +131,53 @@ export type Database = {
         }
         Relationships: []
       }
+      video_calls: {
+        Row: {
+          call_request_id: string
+          created_at: string
+          daily_room_name: string
+          daily_room_url: string
+          ended_at: string | null
+          id: string
+          participant_1: string
+          participant_2: string
+          queue_type: string
+          status: string
+        }
+        Insert: {
+          call_request_id: string
+          created_at?: string
+          daily_room_name: string
+          daily_room_url: string
+          ended_at?: string | null
+          id?: string
+          participant_1: string
+          participant_2: string
+          queue_type?: string
+          status?: string
+        }
+        Update: {
+          call_request_id?: string
+          created_at?: string
+          daily_room_name?: string
+          daily_room_url?: string
+          ended_at?: string | null
+          id?: string
+          participant_1?: string
+          participant_2?: string
+          queue_type?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_calls_call_request_id_fkey"
+            columns: ["call_request_id"]
+            isOneToOne: false
+            referencedRelation: "call_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       browsable_profiles: {
