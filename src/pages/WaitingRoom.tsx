@@ -74,8 +74,8 @@ const WaitingRoom = () => {
   // Watch for request status changes
   useEffect(() => {
     if (outgoingRequest?.status === "accepted") {
-      // Navigate to video call when request is accepted
-      navigate(`/video-call?requestId=${outgoingRequest.id}&queue=${queueType}`);
+      // Navigate to countdown screen when request is accepted
+      navigate(`/call-countdown?requestId=${outgoingRequest.id}&queue=${queueType}`);
     } else if (outgoingRequest?.status === "ignored" || outgoingRequest?.status === "cancelled") {
       navigate(returnRoute);
     }
