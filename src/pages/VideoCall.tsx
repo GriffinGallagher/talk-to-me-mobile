@@ -341,11 +341,28 @@ const VideoCall = () => {
           dailyRef.current = callFrame;
 
           // When WE successfully join the Daily room, notify backend
-          callFrame.on("joined-meeting", () => {
+          callFrame.on("joined-meeting", async () => {
             console.log("We joined the Daily meeting");
-            setCallState("waiting_for_partner");
+            
+            // Notify backend that we joined
             if (data.videoCallId) {
               notifyJoined(data.videoCallId);
+            }
+
+            // Check if the call is already active in the DB before setting to waiting_for_partner
+            const { data: currentCall } = await supabase
+              .from("video_calls")
+              .select("status")
+              .eq("id", data.videoCallId)
+              .maybeSingle();
+            
+            if (currentCall?.status === "active") {
+              console.log("Call already active - showing video UI immediately");
+              setCallState("active");
+              setLoading(false);
+            } else {
+              // Only show "waiting for partner" if not already active
+              setCallState((prev) => prev === "active" ? "active" : "waiting_for_partner");
             }
 
             // If the other participant is already in the room, activate immediately.
