@@ -7,7 +7,8 @@ import SignUp from "./pages/SignUp";
 import VerifyPhone from "./pages/VerifyPhone";
 import VerifyEmail from "./pages/VerifyEmail";
 import Login from "./pages/Login";
-import Home from "./pages/Home";
+import ProfileSetup from "./pages/ProfileSetup";
+import MainMenu from "./pages/MainMenu";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -24,7 +25,8 @@ const App = () => (
           <Route path="/verify-phone" element={<VerifyPhone />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/home" element={<Home />} />
+          <Route path="/profile-setup" element={<ProfileSetup />} />
+          <Route path="/main-menu" element={<MainMenu />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
