@@ -17,6 +17,7 @@ const VideoCall = () => {
   const dailyRef = useRef<any>(null);
   const joinAttemptedRef = useRef(false);
   const joinNotifiedRef = useRef(false);
+  const activatedRef = useRef(false);
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,11 +81,72 @@ const VideoCall = () => {
     }
   }, []);
 
+  const tryActivateCallFromParticipants = useCallback(async () => {
+    if (!videoCallId) return;
+    if (!dailyRef.current) return;
+    if (activatedRef.current) return;
+
+    const participants = dailyRef.current.participants?.() ?? {};
+    const count = Object.values(participants).length;
+    // Daily includes local participant, so 2 means both users are present.
+    if (count !== 2) return;
+
+    activatedRef.current = true;
+    console.log("Both participants detected in Daily (count=2) - activating video call in DB");
+
+    // Make DB the source of truth: set status=active once we observe 2 participants.
+    // Use an idempotent update (only if not already active) to prevent repeated writes.
+    const { data: current, error: readErr } = await supabase
+      .from("video_calls")
+      .select("status")
+      .eq("id", videoCallId)
+      .maybeSingle();
+
+    if (readErr) {
+      console.error("Failed to read video call status:", readErr);
+      activatedRef.current = false;
+      return;
+    }
+
+    if (current?.status === "active") {
+      console.log("Video call already active");
+      return;
+    }
+
+    const { error: updateErr } = await supabase
+      .from("video_calls")
+      .update({ status: "active" })
+      .eq("id", videoCallId)
+      .neq("status", "active");
+
+    if (updateErr) {
+      console.error("Failed to activate video call:", updateErr);
+      activatedRef.current = false;
+    }
+  }, [videoCallId]);
+
   // Subscribe to video_calls status changes
   useEffect(() => {
     if (!videoCallId) return;
 
     console.log("Subscribing to video_calls changes for:", videoCallId);
+
+    // Fetch current status first (covers the case where it became active before we subscribed)
+    (async () => {
+      const { data, error } = await supabase
+        .from("video_calls")
+        .select("status")
+        .eq("id", videoCallId)
+        .maybeSingle();
+      if (error) {
+        console.error("Failed to fetch video call status:", error);
+        return;
+      }
+      if (data?.status === "active") {
+        setCallState("active");
+        setLoading(false);
+      }
+    })();
 
     const channel = supabase
       .channel(`video_call_${videoCallId}`)
@@ -257,16 +319,21 @@ const VideoCall = () => {
             if (data.videoCallId) {
               notifyJoined(data.videoCallId);
             }
+
+            // If the other participant is already in the room, activate immediately.
+            void tryActivateCallFromParticipants();
           });
 
           // Track when remote participants join (for logging)
           callFrame.on("participant-joined", (event: any) => {
             console.log("Participant joined:", event);
+            void tryActivateCallFromParticipants();
           });
 
-          // Track when participants leave
           callFrame.on("participant-left", (event: any) => {
             console.log("Participant left:", event);
+            // If someone leaves before activation, allow re-activation attempt later.
+            activatedRef.current = false;
             if (event.participant && !event.participant.local) {
               toast({
                 title: "Partner left",
@@ -306,7 +373,7 @@ const VideoCall = () => {
         dailyRef.current.destroy();
       }
     };
-  }, [callRequestId, user, queueType, handleLeaveCall, toast, notifyJoined]);
+  }, [callRequestId, user, queueType, handleLeaveCall, toast, notifyJoined, tryActivateCallFromParticipants]);
 
   const toggleVideo = () => {
     if (dailyRef.current) {
