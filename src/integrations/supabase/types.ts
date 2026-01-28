@@ -14,6 +14,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      blocks: {
+        Row: {
+          blocked_user_id: string
+          blocker_id: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          blocked_user_id: string
+          blocker_id: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          blocked_user_id?: string
+          blocker_id?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
       call_requests: {
         Row: {
           city: string | null
@@ -58,6 +79,41 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      likes: {
+        Row: {
+          action_type: string
+          created_at: string
+          from_user_id: string
+          id: string
+          to_user_id: string
+          video_call_id: string | null
+        }
+        Insert: {
+          action_type?: string
+          created_at?: string
+          from_user_id: string
+          id?: string
+          to_user_id: string
+          video_call_id?: string | null
+        }
+        Update: {
+          action_type?: string
+          created_at?: string
+          from_user_id?: string
+          id?: string
+          to_user_id?: string
+          video_call_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "likes_video_call_id_fkey"
+            columns: ["video_call_id"]
+            isOneToOne: false
+            referencedRelation: "video_calls"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profile_photos: {
         Row: {
@@ -139,6 +195,41 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      reports: {
+        Row: {
+          created_at: string
+          id: string
+          reason: string | null
+          reported_user_id: string
+          reporter_id: string
+          video_call_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          reason?: string | null
+          reported_user_id: string
+          reporter_id: string
+          video_call_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          reason?: string | null
+          reported_user_id?: string
+          reporter_id?: string
+          video_call_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reports_video_call_id_fkey"
+            columns: ["video_call_id"]
+            isOneToOne: false
+            referencedRelation: "video_calls"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       video_calls: {
         Row: {
