@@ -4,9 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCallRequests } from "@/hooks/useCallRequests";
 import { Button } from "@/components/ui/button";
 import { Loader2, User, X, MapPin, Globe } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 const WaitingRoom = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const queueType = (searchParams.get("queue") as "local" | "national") || "local";
   
@@ -73,26 +75,43 @@ const WaitingRoom = () => {
 
   // Watch for request status changes
   useEffect(() => {
-    if (outgoingRequest?.status === "accepted") {
-      // Navigate to countdown screen when request is accepted
+    if (!outgoingRequest) return;
+
+    if (outgoingRequest.status === "accepted") {
+      // Request was accepted - navigate to countdown
+      toast({
+        title: "Request accepted!",
+        description: `${targetProfile?.first_name || "Your match"} accepted your request.`,
+      });
       navigate(`/call-countdown?requestId=${outgoingRequest.id}&queue=${queueType}`);
-    } else if (outgoingRequest?.status === "ignored" || outgoingRequest?.status === "cancelled") {
+    } else if (outgoingRequest.status === "ignored") {
+      toast({
+        title: "Request declined",
+        description: `${targetProfile?.first_name || "The user"} declined your request.`,
+        variant: "destructive",
+      });
+      navigate(returnRoute);
+    } else if (outgoingRequest.status === "cancelled") {
       navigate(returnRoute);
     }
-  }, [outgoingRequest?.status, outgoingRequest?.id, navigate, returnRoute, queueType]);
+  }, [outgoingRequest?.status, outgoingRequest?.id, navigate, returnRoute, queueType, toast, targetProfile?.first_name]);
 
   // If no outgoing request, redirect back to the appropriate queue
   useEffect(() => {
-    if (userId && !outgoingRequest) {
+    if (userId && !outgoingRequest && !loading) {
       const timeout = setTimeout(() => {
         navigate(returnRoute);
       }, 1000);
       return () => clearTimeout(timeout);
     }
-  }, [userId, outgoingRequest, navigate, returnRoute]);
+  }, [userId, outgoingRequest, loading, navigate, returnRoute]);
 
   const handleCancel = async () => {
     await cancelRequest();
+    toast({
+      title: "Request cancelled",
+      description: "Your call request has been cancelled.",
+    });
     navigate(returnRoute);
   };
 
