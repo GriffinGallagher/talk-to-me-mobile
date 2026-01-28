@@ -176,8 +176,11 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
         .from("call_requests")
         .update({ 
           status: "accepted",
-          inviter_ready: false,
-          invitee_ready: false,
+          // Acceptance should bring BOTH users into the call sequence immediately.
+          // Countdown/VideoCall still uses DB as source of truth; this avoids the invitee
+          // getting stuck waiting for the inviter to mark ready.
+          inviter_ready: true,
+          invitee_ready: true,
           room_created: false
         })
         .eq("id", requestId);
