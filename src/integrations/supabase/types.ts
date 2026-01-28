@@ -171,7 +171,8 @@ export type Database = {
       }
     }
     Functions: {
-      [_ in never]: never
+      get_user_city: { Args: { user_uuid: string }; Returns: string }
+      get_user_state: { Args: { user_uuid: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
