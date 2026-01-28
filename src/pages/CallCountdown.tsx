@@ -34,13 +34,17 @@ const CallCountdown = () => {
   useEffect(() => {
     const initialize = async () => {
       if (!requestId) {
+        console.log("CallCountdown: No requestId, redirecting");
         navigate(returnRoute);
         return;
       }
 
       if (!user) {
+        console.log("CallCountdown: No user yet, waiting...");
         return;
       }
+
+      console.log("CallCountdown: Initializing for request", requestId, "user", user.id);
 
       // Fetch the call request
       const { data: request, error } = await supabase
@@ -50,7 +54,7 @@ const CallCountdown = () => {
         .single();
 
       if (error || !request) {
-        console.error("Request not found:", error);
+        console.error("CallCountdown: Request not found:", error);
         toast({
           title: "Request not found",
           description: "The call request could not be found.",
@@ -59,6 +63,14 @@ const CallCountdown = () => {
         navigate(returnRoute);
         return;
       }
+
+      console.log("CallCountdown: Request state", {
+        status: request.status,
+        inviter_ready: request.inviter_ready,
+        invitee_ready: request.invitee_ready,
+        from_user_id: request.from_user_id,
+        to_user_id: request.to_user_id,
+      });
 
       // Check if request is in a valid state
       if (request.status === "cancelled" || request.status === "ignored") {
@@ -115,7 +127,17 @@ const CallCountdown = () => {
         setPartnerPhotoUrl(data.publicUrl);
       }
 
-      // Mark this user as ready (only once)
+      // Check if both are already ready (set during acceptance)
+      // This avoids redundant updates and ensures immediate countdown start
+      if (request.inviter_ready && request.invitee_ready) {
+        console.log("Both users already ready - starting countdown immediately");
+        setBothReady(true);
+        setWaitingForPartner(false);
+        hasMarkedReady.current = true;
+        return; // Skip redundant DB update
+      }
+
+      // Mark this user as ready (only once) - fallback for older requests
       if (!hasMarkedReady.current) {
         hasMarkedReady.current = true;
         

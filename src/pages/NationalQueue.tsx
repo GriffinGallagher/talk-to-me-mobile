@@ -181,9 +181,12 @@ const NationalQueue = () => {
   };
 
   const handleAcceptRequest = async (requestId: string) => {
+    console.log("NationalQueue: Accepting request", requestId);
     const success = await acceptRequest(requestId);
+    console.log("NationalQueue: Accept result", success);
     if (success) {
       // Navigate to countdown screen before video call
+      console.log("NationalQueue: Navigating to countdown for request", requestId);
       navigate(`/call-countdown?requestId=${requestId}&queue=national`);
     }
   };
