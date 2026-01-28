@@ -269,6 +269,13 @@ const VideoCall = () => {
         console.log("Got room URL:", data.roomUrl, "videoCallId:", data.videoCallId);
         setVideoCallId(data.videoCallId);
 
+        // IMPORTANT: treat reaching the VideoCall page as an explicit "arrived" signal.
+        // This keeps the WaitingRoom + Countdown flow as the gate, while activation remains DB-driven.
+        // Non-blocking and idempotent due to joinNotifiedRef.
+        if (data.videoCallId) {
+          void notifyJoined(data.videoCallId);
+        }
+
         // Mark room as created
         await supabase
           .from("call_requests")
