@@ -100,7 +100,9 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     });
   };
 
-  // Fetch outgoing pending request
+  // Fetch outgoing request (pending or recently accepted)
+  // We need to include "accepted" status so WaitingRoom can detect when
+  // the invitee accepts and navigate the inviter to the countdown page
   const fetchOutgoingRequest = async () => {
     if (!userId) return;
 
@@ -108,7 +110,9 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
       .from("call_requests")
       .select("*")
       .eq("from_user_id", userId)
-      .eq("status", "pending")
+      .in("status", ["pending", "accepted"])
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     if (error) {
