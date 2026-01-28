@@ -25,6 +25,7 @@ const VideoCall = () => {
   const [isAudioOn, setIsAudioOn] = useState(true);
   const [callState, setCallState] = useState<CallState>("initializing");
   const [videoCallId, setVideoCallId] = useState<string | null>(null);
+  const [userDisplayName, setUserDisplayName] = useState<string>("Guest");
 
   const callRequestId = searchParams.get("requestId");
   const queueType = searchParams.get("queue") || "local";
@@ -251,6 +252,17 @@ const VideoCall = () => {
 
         setCallState("fetching_room");
 
+        // Fetch user's display name from profile
+        const { data: profileData } = await supabase
+          .from("profiles")
+          .select("first_name")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        
+        const displayName = profileData?.first_name || "Guest";
+        setUserDisplayName(displayName);
+        console.log("Using display name:", displayName);
+
         // Get or create the Daily room
         const { data, error: roomError } = await supabase.functions.invoke("create-daily-room", {
           body: {
@@ -321,6 +333,9 @@ const VideoCall = () => {
             },
             showLeaveButton: false,
             showFullscreenButton: true,
+            // Skip the pre-join lobby UI - auto join immediately
+            startVideoOff: false,
+            startAudioOff: false,
           });
 
           dailyRef.current = callFrame;
@@ -366,10 +381,13 @@ const VideoCall = () => {
             setCallState("error");
           });
 
-          // Join the call
-          console.log("Joining Daily room:", data.roomUrl);
+          // Join the call with pre-filled display name (no lobby/prejoin UI)
+          console.log("Joining Daily room:", data.roomUrl, "as", displayName);
           // Do NOT await: Daily will emit `joined-meeting` when join is complete.
-          callFrame.join({ url: data.roomUrl });
+          callFrame.join({ 
+            url: data.roomUrl,
+            userName: displayName,
+          });
         }
       } catch (err: any) {
         console.error("Initialize call error:", err);
