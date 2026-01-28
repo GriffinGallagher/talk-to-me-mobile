@@ -29,13 +29,9 @@ const GENDER_OPTIONS = [
 ];
 
 const ORIENTATION_OPTIONS = [
-  { value: "straight", label: "Straight" },
-  { value: "gay", label: "Gay" },
-  { value: "lesbian", label: "Lesbian" },
-  { value: "bisexual", label: "Bisexual" },
-  { value: "pansexual", label: "Pansexual" },
-  { value: "asexual", label: "Asexual" },
-  { value: "other", label: "Other" },
+  { value: "heterosexual", label: "Heterosexual" },
+  { value: "homosexual", label: "Homosexual" },
+  { value: "queer", label: "Queer" },
 ];
 
 const ProfileSetup = () => {
