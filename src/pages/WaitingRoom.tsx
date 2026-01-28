@@ -1,18 +1,25 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useCallRequests } from "@/hooks/useCallRequests";
 import { Button } from "@/components/ui/button";
-import { Loader2, User, X } from "lucide-react";
+import { Loader2, User, X, MapPin, Globe } from "lucide-react";
 
 const WaitingRoom = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queueType = (searchParams.get("queue") as "local" | "national") || "local";
+  
   const [userId, setUserId] = useState<string | null>(null);
   const [targetProfile, setTargetProfile] = useState<{
     first_name: string;
     age: number;
+    city?: string | null;
+    state?: string | null;
   } | null>(null);
   const [targetPhotoUrl, setTargetPhotoUrl] = useState<string | null>(null);
+
+  const returnRoute = queueType === "national" ? "/national-queue" : "/local-queue";
 
   useEffect(() => {
     const getUser = async () => {
@@ -26,7 +33,9 @@ const WaitingRoom = () => {
     getUser();
   }, [navigate]);
 
-  const { outgoingRequest, cancelRequest, loading } = useCallRequests(userId);
+  const { outgoingRequest, cancelRequest, loading } = useCallRequests(userId, {
+    queueType,
+  });
 
   // Fetch target user's profile
   useEffect(() => {
@@ -35,7 +44,7 @@ const WaitingRoom = () => {
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("first_name, age")
+        .select("first_name, age, city, state")
         .eq("user_id", outgoingRequest.to_user_id)
         .maybeSingle();
 
@@ -68,23 +77,23 @@ const WaitingRoom = () => {
       // TODO: Navigate to call room when video calls are implemented
       navigate("/main-menu");
     } else if (outgoingRequest?.status === "ignored" || outgoingRequest?.status === "cancelled") {
-      navigate("/local-queue");
+      navigate(returnRoute);
     }
-  }, [outgoingRequest?.status, navigate]);
+  }, [outgoingRequest?.status, navigate, returnRoute]);
 
-  // If no outgoing request, redirect back
+  // If no outgoing request, redirect back to the appropriate queue
   useEffect(() => {
     if (userId && !outgoingRequest) {
       const timeout = setTimeout(() => {
-        navigate("/local-queue");
+        navigate(returnRoute);
       }, 1000);
       return () => clearTimeout(timeout);
     }
-  }, [userId, outgoingRequest, navigate]);
+  }, [userId, outgoingRequest, navigate, returnRoute]);
 
   const handleCancel = async () => {
     await cancelRequest();
-    navigate("/local-queue");
+    navigate(returnRoute);
   };
 
   if (!outgoingRequest) {
@@ -95,9 +104,19 @@ const WaitingRoom = () => {
     );
   }
 
+  const QueueIcon = queueType === "national" ? Globe : MapPin;
+  const queueLabel = queueType === "national" ? "National Queue" : "Local Queue";
+  const queueColor = queueType === "national" ? "text-accent" : "text-primary";
+
   return (
     <div className="screen-container items-center justify-center">
       <div className="flex flex-col items-center text-center max-w-sm mx-auto">
+        {/* Queue Badge */}
+        <div className={`flex items-center gap-1.5 mb-6 px-3 py-1.5 rounded-full bg-muted`}>
+          <QueueIcon className={`w-4 h-4 ${queueColor}`} />
+          <span className={`text-sm font-medium ${queueColor}`}>{queueLabel}</span>
+        </div>
+
         {/* Profile Photo */}
         <div className="relative mb-6">
           <div className="w-32 h-32 rounded-full overflow-hidden bg-muted border-4 border-primary/20">
@@ -121,6 +140,14 @@ const WaitingRoom = () => {
         <h1 className="text-2xl font-bold font-display text-foreground mb-2">
           Waiting for {targetProfile?.first_name || "them"}...
         </h1>
+        
+        {/* Location info for local queue */}
+        {queueType === "local" && targetProfile?.city && targetProfile?.state && (
+          <p className="text-sm text-muted-foreground mb-2">
+            {targetProfile.city}, {targetProfile.state}
+          </p>
+        )}
+        
         <p className="text-muted-foreground mb-8">
           Waiting for them to accept your request
         </p>

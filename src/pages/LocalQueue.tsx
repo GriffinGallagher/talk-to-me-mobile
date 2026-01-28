@@ -291,6 +291,7 @@ const LocalQueue = () => {
                       currentUserId={profile.user_id}
                       onSendRequest={handleSendRequest}
                       loading={requestLoading}
+                      queueType="local"
                     />
                   </TabsContent>
 

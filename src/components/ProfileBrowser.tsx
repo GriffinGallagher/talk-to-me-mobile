@@ -21,6 +21,7 @@ interface ProfileBrowserProps {
   currentUserId: string | null;
   onSendRequest: (toUserId: string) => Promise<boolean>;
   loading?: boolean;
+  queueType?: "local" | "national";
 }
 
 export function ProfileBrowser({ 
@@ -29,7 +30,8 @@ export function ProfileBrowser({
   state, 
   currentUserId, 
   onSendRequest,
-  loading = false 
+  loading = false,
+  queueType = "local"
 }: ProfileBrowserProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const navigate = useNavigate();
@@ -48,7 +50,7 @@ export function ProfileBrowser({
     const targetUser = users[currentIndex];
     const success = await onSendRequest(targetUser.user_id);
     if (success) {
-      navigate("/waiting-room");
+      navigate(`/waiting-room?queue=${queueType}`);
     }
   };
 
