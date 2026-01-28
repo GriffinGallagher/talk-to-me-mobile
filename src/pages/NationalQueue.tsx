@@ -46,6 +46,7 @@ const NationalQueue = () => {
     incomingRequests, 
     loading: requestLoading, 
     previousRequestCount,
+    newestRequest,
     updatePreviousCount,
     sendRequest, 
     acceptRequest, 
@@ -248,6 +249,7 @@ const NationalQueue = () => {
                     previousCount={previousRequestCount}
                     queueType="national"
                     onViewRequests={handleViewRequests}
+                    newestRequestProfile={newestRequest?.profile}
                   />
                 )}
                 

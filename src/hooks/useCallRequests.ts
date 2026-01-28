@@ -35,6 +35,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
   const [outgoingRequest, setOutgoingRequest] = useState<CallRequest | null>(null);
   const [loading, setLoading] = useState(false);
   const [previousRequestCount, setPreviousRequestCount] = useState(-1);
+  const [newestRequest, setNewestRequest] = useState<RequestWithProfile | null>(null);
   const { toast } = useToast();
 
   const queueType = options?.queueType || "local";
@@ -44,6 +45,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
   // Track when incoming requests change to detect new ones
   const updatePreviousCount = useCallback(() => {
     setPreviousRequestCount(incomingRequests.length);
+    setNewestRequest(null); // Clear newest request when viewed
   }, [incomingRequests.length]);
 
   // Fetch incoming pending requests filtered by queue type and location
@@ -85,7 +87,17 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
       });
     }
 
-    setIncomingRequests(requestsWithProfiles);
+    // Check if there are new requests compared to current state
+    setIncomingRequests((prevRequests) => {
+      if (requestsWithProfiles.length > prevRequests.length && prevRequests.length > 0) {
+        // Find the newest request (first one since sorted by created_at desc)
+        const newest = requestsWithProfiles[0];
+        if (newest && !prevRequests.find(r => r.id === newest.id)) {
+          setNewestRequest(newest);
+        }
+      }
+      return requestsWithProfiles;
+    });
   };
 
   // Fetch outgoing pending request
@@ -277,6 +289,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     outgoingRequest,
     loading,
     previousRequestCount,
+    newestRequest,
     updatePreviousCount,
     sendRequest,
     acceptRequest,
