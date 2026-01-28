@@ -1,1 +1,10 @@
 project_id = "rhonbkxinlywdzeluzyq"
+
+[functions.twilio-send-code]
+verify_jwt = false
+
+[functions.twilio-verify-code]
+verify_jwt = false
+
+[functions.phone-login]
+verify_jwt = false
