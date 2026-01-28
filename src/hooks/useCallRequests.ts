@@ -164,13 +164,18 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     }
   };
 
-  // Accept a request
+  // Accept a request - reset ready states for clean start
   const acceptRequest = async (requestId: string) => {
     setLoading(true);
     try {
       const { error } = await supabase
         .from("call_requests")
-        .update({ status: "accepted" })
+        .update({ 
+          status: "accepted",
+          inviter_ready: false,
+          invitee_ready: false,
+          room_created: false
+        })
         .eq("id", requestId);
 
       if (error) throw error;

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Video, VideoOff, Mic, MicOff, PhoneOff, Loader2 } from "lucide-react";
+import { Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle } from "lucide-react";
 
 const VideoCall = () => {
   const navigate = useNavigate();
@@ -17,9 +17,12 @@ const VideoCall = () => {
   const [roomUrl, setRoomUrl] = useState<string | null>(null);
   const [isVideoOn, setIsVideoOn] = useState(true);
   const [isAudioOn, setIsAudioOn] = useState(true);
+  const [partnerJoined, setPartnerJoined] = useState(false);
+  const [waitingForPartner, setWaitingForPartner] = useState(true);
 
   const callRequestId = searchParams.get("requestId");
   const queueType = searchParams.get("queue") || "local";
+  const returnRoute = `/${queueType}-queue`;
 
   useEffect(() => {
     const initializeCall = async () => {
@@ -48,8 +51,23 @@ const VideoCall = () => {
           throw new Error("Call request not found");
         }
 
+        // Check request status
+        if (callRequest.status === "cancelled" || callRequest.status === "ignored") {
+          throw new Error("Call was cancelled");
+        }
+
         if (callRequest.status !== "accepted") {
           throw new Error("Call request not accepted");
+        }
+
+        // Verify both users are ready
+        if (!callRequest.inviter_ready || !callRequest.invitee_ready) {
+          throw new Error("Both users must be ready to join the call");
+        }
+
+        // Verify current user is a participant
+        if (callRequest.from_user_id !== user.id && callRequest.to_user_id !== user.id) {
+          throw new Error("You are not a participant in this call");
         }
 
         // Create or get the Daily room
@@ -69,6 +87,12 @@ const VideoCall = () => {
 
         console.log("Room URL:", data.roomUrl);
         setRoomUrl(data.roomUrl);
+
+        // Mark room as created
+        await supabase
+          .from("call_requests")
+          .update({ room_created: true })
+          .eq("id", callRequestId);
 
         // Load Daily.co script dynamically
         if (!window.Daily) {
@@ -109,6 +133,27 @@ const VideoCall = () => {
 
           dailyRef.current = callFrame;
 
+          // Track when participants join
+          callFrame.on("participant-joined", (event: any) => {
+            console.log("Participant joined:", event);
+            if (event.participant && !event.participant.local) {
+              setPartnerJoined(true);
+              setWaitingForPartner(false);
+            }
+          });
+
+          // Track when participants leave
+          callFrame.on("participant-left", (event: any) => {
+            console.log("Participant left:", event);
+            if (event.participant && !event.participant.local) {
+              toast({
+                title: "Partner left",
+                description: "The other person has left the call.",
+              });
+              handleLeaveCall();
+            }
+          });
+
           callFrame.on("left-meeting", () => {
             handleLeaveCall();
           });
@@ -123,6 +168,15 @@ const VideoCall = () => {
           });
 
           await callFrame.join({ url: data.roomUrl });
+          
+          // Check for existing participants
+          const participants = callFrame.participants();
+          const remoteParticipants = Object.values(participants).filter((p: any) => !p.local);
+          if (remoteParticipants.length > 0) {
+            setPartnerJoined(true);
+            setWaitingForPartner(false);
+          }
+
           setLoading(false);
         }
       } catch (err: any) {
@@ -141,10 +195,44 @@ const VideoCall = () => {
     };
   }, [callRequestId, navigate, toast, queueType]);
 
+  // Partner join timeout - if they don't join in 30 seconds, end the call
+  useEffect(() => {
+    if (!loading && waitingForPartner && !error) {
+      const timeout = setTimeout(() => {
+        if (waitingForPartner) {
+          toast({
+            title: "Partner didn't join",
+            description: "The other person didn't join the call in time.",
+            variant: "destructive",
+          });
+          handleLeaveCall();
+        }
+      }, 30000);
+
+      return () => clearTimeout(timeout);
+    }
+  }, [loading, waitingForPartner, error]);
+
   const handleLeaveCall = async () => {
     if (dailyRef.current) {
-      await dailyRef.current.leave();
-      dailyRef.current.destroy();
+      try {
+        await dailyRef.current.leave();
+        dailyRef.current.destroy();
+      } catch (e) {
+        console.error("Error leaving call:", e);
+      }
+    }
+
+    // Mark the call request as completed
+    if (callRequestId) {
+      await supabase
+        .from("call_requests")
+        .update({ 
+          status: "completed",
+          inviter_ready: false,
+          invitee_ready: false
+        })
+        .eq("id", callRequestId);
     }
 
     toast({
@@ -152,8 +240,7 @@ const VideoCall = () => {
       description: "You have left the video call.",
     });
 
-    // Navigate back to the queue
-    navigate(`/${queueType}-queue`);
+    navigate(returnRoute);
   };
 
   const toggleVideo = () => {
@@ -173,10 +260,13 @@ const VideoCall = () => {
   if (error) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-foreground mb-4">Unable to Join Call</h1>
+        <div className="text-center max-w-sm">
+          <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            <AlertCircle className="w-8 h-8 text-destructive" />
+          </div>
+          <h1 className="text-2xl font-bold text-foreground mb-2">Unable to Join Call</h1>
           <p className="text-muted-foreground mb-6">{error}</p>
-          <Button onClick={() => navigate(`/${queueType}-queue`)}>
+          <Button onClick={() => navigate(returnRoute)}>
             Return to Queue
           </Button>
         </div>
@@ -196,6 +286,17 @@ const VideoCall = () => {
             </div>
           </div>
         )}
+        
+        {/* Waiting for partner overlay */}
+        {!loading && waitingForPartner && (
+          <div className="absolute top-4 left-0 right-0 z-10 flex justify-center">
+            <div className="bg-card/90 backdrop-blur-sm px-4 py-2 rounded-full flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <span className="text-sm text-muted-foreground">Waiting for partner to join...</span>
+            </div>
+          </div>
+        )}
+        
         <div 
           ref={callFrameRef} 
           className="w-full h-full"

@@ -20,7 +20,10 @@ export type Database = {
           created_at: string
           from_user_id: string
           id: string
+          invitee_ready: boolean | null
+          inviter_ready: boolean | null
           queue_type: string
+          room_created: boolean | null
           state: string | null
           status: string
           to_user_id: string
@@ -31,7 +34,10 @@ export type Database = {
           created_at?: string
           from_user_id: string
           id?: string
+          invitee_ready?: boolean | null
+          inviter_ready?: boolean | null
           queue_type?: string
+          room_created?: boolean | null
           state?: string | null
           status?: string
           to_user_id: string
@@ -42,7 +48,10 @@ export type Database = {
           created_at?: string
           from_user_id?: string
           id?: string
+          invitee_ready?: boolean | null
+          inviter_ready?: boolean | null
           queue_type?: string
+          room_created?: boolean | null
           state?: string | null
           status?: string
           to_user_id?: string

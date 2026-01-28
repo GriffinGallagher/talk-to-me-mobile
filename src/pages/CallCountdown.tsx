@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { User, MapPin, Globe, Check } from "lucide-react";
+import { User, MapPin, Globe, Check, Loader2 } from "lucide-react";
 
 const CallCountdown = () => {
   const navigate = useNavigate();
@@ -20,12 +20,16 @@ const CallCountdown = () => {
     state?: string | null;
   } | null>(null);
   const [partnerPhotoUrl, setPartnerPhotoUrl] = useState<string | null>(null);
-  const [requestStatus, setRequestStatus] = useState<string>("accepted");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-
+  const [isInviter, setIsInviter] = useState(false);
+  const [bothReady, setBothReady] = useState(false);
+  const [waitingForPartner, setWaitingForPartner] = useState(true);
+  const [requestCancelled, setRequestCancelled] = useState(false);
+  
+  const hasMarkedReady = useRef(false);
   const returnRoute = queueType === "national" ? "/national-queue" : "/local-queue";
 
-  // Fetch current user and request details
+  // Fetch current user and request details, mark as ready
   useEffect(() => {
     const initialize = async () => {
       if (!requestId) {
@@ -49,6 +53,22 @@ const CallCountdown = () => {
 
       if (error || !request) {
         console.error("Request not found:", error);
+        toast({
+          title: "Request not found",
+          description: "The call request could not be found.",
+          variant: "destructive",
+        });
+        navigate(returnRoute);
+        return;
+      }
+
+      // Check if request is in a valid state
+      if (request.status === "cancelled" || request.status === "ignored") {
+        toast({
+          title: "Request cancelled",
+          description: "The call request was cancelled.",
+          variant: "destructive",
+        });
         navigate(returnRoute);
         return;
       }
@@ -56,18 +76,20 @@ const CallCountdown = () => {
       // Verify request is accepted
       if (request.status !== "accepted") {
         toast({
-          title: "Request cancelled",
-          description: "The call request is no longer active.",
+          title: "Request not accepted",
+          description: "The call request is not yet accepted.",
           variant: "destructive",
         });
         navigate(returnRoute);
         return;
       }
 
+      // Determine if current user is inviter or invitee
+      const userIsInviter = request.from_user_id === user.id;
+      setIsInviter(userIsInviter);
+
       // Determine partner ID
-      const partnerId = request.from_user_id === user.id 
-        ? request.to_user_id 
-        : request.from_user_id;
+      const partnerId = userIsInviter ? request.to_user_id : request.from_user_id;
 
       // Fetch partner profile
       const { data: profile } = await supabase
@@ -94,17 +116,44 @@ const CallCountdown = () => {
           .getPublicUrl(photos[0].storage_path);
         setPartnerPhotoUrl(data.publicUrl);
       }
+
+      // Mark this user as ready (only once)
+      if (!hasMarkedReady.current) {
+        hasMarkedReady.current = true;
+        
+        const readyColumn = userIsInviter ? "inviter_ready" : "invitee_ready";
+        const { error: updateError } = await supabase
+          .from("call_requests")
+          .update({ [readyColumn]: true })
+          .eq("id", requestId);
+
+        if (updateError) {
+          console.error("Error marking ready:", updateError);
+        }
+
+        // Check if both are now ready
+        const { data: updatedRequest } = await supabase
+          .from("call_requests")
+          .select("inviter_ready, invitee_ready")
+          .eq("id", requestId)
+          .single();
+
+        if (updatedRequest?.inviter_ready && updatedRequest?.invitee_ready) {
+          setBothReady(true);
+          setWaitingForPartner(false);
+        }
+      }
     };
 
     initialize();
   }, [requestId, navigate, returnRoute, toast]);
 
-  // Subscribe to request status changes (for cancellation detection)
+  // Subscribe to request changes for ready status and cancellation
   useEffect(() => {
     if (!requestId) return;
 
     const channel = supabase
-      .channel(`request-${requestId}`)
+      .channel(`countdown-${requestId}`)
       .on(
         "postgres_changes",
         {
@@ -114,16 +163,24 @@ const CallCountdown = () => {
           filter: `id=eq.${requestId}`,
         },
         (payload) => {
-          const newStatus = payload.new.status;
-          setRequestStatus(newStatus);
+          const newData = payload.new as any;
           
-          if (newStatus === "cancelled" || newStatus === "ignored") {
+          // Check for cancellation
+          if (newData.status === "cancelled" || newData.status === "ignored") {
+            setRequestCancelled(true);
             toast({
               title: "Call cancelled",
               description: "The other user cancelled the call.",
               variant: "destructive",
             });
             navigate(returnRoute);
+            return;
+          }
+          
+          // Check if both users are ready
+          if (newData.inviter_ready && newData.invitee_ready) {
+            setBothReady(true);
+            setWaitingForPartner(false);
           }
         }
       )
@@ -134,9 +191,9 @@ const CallCountdown = () => {
     };
   }, [requestId, navigate, returnRoute, toast]);
 
-  // Countdown timer
+  // Countdown timer - only starts when both are ready
   useEffect(() => {
-    if (requestStatus !== "accepted") return;
+    if (!bothReady || requestCancelled) return;
 
     const timer = setInterval(() => {
       setCountdown((prev) => {
@@ -149,23 +206,48 @@ const CallCountdown = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [requestStatus]);
+  }, [bothReady, requestCancelled]);
 
   // Navigate to video call when countdown reaches 0
   useEffect(() => {
-    if (countdown === 0 && requestStatus === "accepted") {
+    if (countdown === 0 && bothReady && !requestCancelled) {
       navigate(`/video-call?requestId=${requestId}&queue=${queueType}`);
     }
-  }, [countdown, requestStatus, requestId, queueType, navigate]);
+  }, [countdown, bothReady, requestCancelled, requestId, queueType, navigate]);
 
-  // Handle leaving early
+  // Timeout for waiting - if partner doesn't arrive in 30 seconds, show error
+  useEffect(() => {
+    if (bothReady || requestCancelled) return;
+
+    const timeout = setTimeout(() => {
+      if (!bothReady) {
+        toast({
+          title: "Partner didn't join",
+          description: "The other user didn't join in time. Please try again.",
+          variant: "destructive",
+        });
+        // Reset the request
+        handleCancel();
+      }
+    }, 30000);
+
+    return () => clearTimeout(timeout);
+  }, [bothReady, requestCancelled]);
+
+  // Handle leaving early / cancelling
   const handleCancel = useCallback(async () => {
     if (!requestId || !currentUserId) return;
 
     try {
+      // Reset the ready states and cancel the request
       await supabase
         .from("call_requests")
-        .update({ status: "cancelled" })
+        .update({ 
+          status: "cancelled",
+          inviter_ready: false,
+          invitee_ready: false,
+          room_created: false
+        })
         .eq("id", requestId);
 
       toast({
@@ -192,15 +274,22 @@ const CallCountdown = () => {
           <span className={`text-sm font-medium ${queueColor}`}>{queueLabel}</span>
         </div>
 
-        {/* Accepted Badge */}
-        <div className="flex items-center gap-2 mb-6 px-4 py-2 rounded-full bg-primary/20 text-primary">
-          <Check className="w-5 h-5" />
-          <span className="font-medium">Call Accepted!</span>
-        </div>
+        {/* Status Badge */}
+        {waitingForPartner ? (
+          <div className="flex items-center gap-2 mb-6 px-4 py-2 rounded-full bg-muted text-muted-foreground">
+            <Loader2 className="w-5 h-5 animate-spin" />
+            <span className="font-medium">Waiting for {partnerProfile?.first_name || "partner"}...</span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 mb-6 px-4 py-2 rounded-full bg-primary/20 text-primary">
+            <Check className="w-5 h-5" />
+            <span className="font-medium">Both Ready!</span>
+          </div>
+        )}
 
         {/* Partner Photo */}
         <div className="relative mb-6">
-          <div className="w-32 h-32 rounded-full overflow-hidden bg-muted border-4 border-primary/30">
+          <div className={`w-32 h-32 rounded-full overflow-hidden bg-muted border-4 ${bothReady ? 'border-primary/50' : 'border-muted-foreground/20'} transition-colors`}>
             {partnerPhotoUrl ? (
               <img
                 src={partnerPhotoUrl}
@@ -213,6 +302,9 @@ const CallCountdown = () => {
               </div>
             )}
           </div>
+          {waitingForPartner && (
+            <div className="absolute inset-0 rounded-full border-4 border-primary/30 animate-ping" />
+          )}
         </div>
 
         {/* Partner Name */}
@@ -226,23 +318,34 @@ const CallCountdown = () => {
           </p>
         )}
 
-        {/* Countdown Display */}
+        {/* Countdown or Waiting Display */}
         <div className="mb-8">
-          <p className="text-muted-foreground mb-4">Starting video call in...</p>
-          <div className="relative">
-            <div 
-              className="w-24 h-24 rounded-full bg-primary/20 flex items-center justify-center mx-auto"
-              style={{
-                background: `conic-gradient(hsl(var(--primary)) ${((5 - countdown) / 5) * 100}%, hsl(var(--muted)) 0%)`,
-              }}
-            >
-              <div className="w-20 h-20 rounded-full bg-background flex items-center justify-center">
-                <span className="text-4xl font-bold text-primary animate-scale-in" key={countdown}>
-                  {countdown}
-                </span>
+          {waitingForPartner ? (
+            <>
+              <p className="text-muted-foreground mb-4">Waiting for them to join...</p>
+              <div className="w-24 h-24 rounded-full bg-muted flex items-center justify-center mx-auto">
+                <Loader2 className="w-10 h-10 text-primary animate-spin" />
               </div>
-            </div>
-          </div>
+            </>
+          ) : (
+            <>
+              <p className="text-muted-foreground mb-4">Starting video call in...</p>
+              <div className="relative">
+                <div 
+                  className="w-24 h-24 rounded-full bg-primary/20 flex items-center justify-center mx-auto"
+                  style={{
+                    background: `conic-gradient(hsl(var(--primary)) ${((5 - countdown) / 5) * 100}%, hsl(var(--muted)) 0%)`,
+                  }}
+                >
+                  <div className="w-20 h-20 rounded-full bg-background flex items-center justify-center">
+                    <span className="text-4xl font-bold text-primary animate-scale-in" key={countdown}>
+                      {countdown}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Cancel Button */}
