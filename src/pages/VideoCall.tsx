@@ -1,16 +1,19 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle } from "lucide-react";
 
 const VideoCall = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const callFrameRef = useRef<HTMLDivElement>(null);
   const dailyRef = useRef<any>(null);
+  const joinAttemptedRef = useRef(false);
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -19,28 +22,56 @@ const VideoCall = () => {
   const [isAudioOn, setIsAudioOn] = useState(true);
   const [partnerJoined, setPartnerJoined] = useState(false);
   const [waitingForPartner, setWaitingForPartner] = useState(true);
+  const [callState, setCallState] = useState<"initializing" | "fetching_room" | "joining" | "connected" | "error">("initializing");
 
   const callRequestId = searchParams.get("requestId");
   const queueType = searchParams.get("queue") || "local";
   const returnRoute = `/${queueType}-queue`;
 
+  const handleLeaveCall = useCallback(async () => {
+    if (dailyRef.current) {
+      try {
+        await dailyRef.current.leave();
+        dailyRef.current.destroy();
+      } catch (e) {
+        console.error("Error leaving call:", e);
+      }
+    }
+
+    // Mark the call request as cancelled (valid status)
+    if (callRequestId) {
+      await supabase
+        .from("call_requests")
+        .update({ 
+          status: "cancelled",
+          inviter_ready: false,
+          invitee_ready: false
+        })
+        .eq("id", callRequestId);
+    }
+
+    toast({
+      title: "Call ended",
+      description: "You have left the video call.",
+    });
+
+    navigate(returnRoute);
+  }, [callRequestId, navigate, returnRoute, toast]);
+
+  // Initialize call - fetch room from backend
   useEffect(() => {
     const initializeCall = async () => {
-      if (!callRequestId) {
-        setError("No call request specified");
+      if (!callRequestId || !user) {
+        if (!callRequestId) setError("No call request specified");
         setLoading(false);
         return;
       }
 
       try {
-        // Get current user
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) {
-          navigate("/login");
-          return;
-        }
+        setCallState("initializing");
+        console.log("Initializing call for request:", callRequestId);
 
-        // Fetch the call request to get participants
+        // Fetch the call request to verify state
         const { data: callRequest, error: fetchError } = await supabase
           .from("call_requests")
           .select("*")
@@ -51,13 +82,20 @@ const VideoCall = () => {
           throw new Error("Call request not found");
         }
 
+        console.log("Call request state:", {
+          status: callRequest.status,
+          inviter_ready: callRequest.inviter_ready,
+          invitee_ready: callRequest.invitee_ready,
+          room_created: callRequest.room_created,
+        });
+
         // Check request status
         if (callRequest.status === "cancelled" || callRequest.status === "ignored") {
           throw new Error("Call was cancelled");
         }
 
         if (callRequest.status !== "accepted") {
-          throw new Error("Call request not accepted");
+          throw new Error("Call request not accepted yet");
         }
 
         // Verify both users are ready
@@ -70,7 +108,9 @@ const VideoCall = () => {
           throw new Error("You are not a participant in this call");
         }
 
-        // Create or get the Daily room
+        setCallState("fetching_room");
+
+        // Get or create the Daily room
         const { data, error: roomError } = await supabase.functions.invoke("create-daily-room", {
           body: {
             callRequestId: callRequestId,
@@ -85,7 +125,7 @@ const VideoCall = () => {
           throw new Error("Failed to create video room");
         }
 
-        console.log("Room URL:", data.roomUrl);
+        console.log("Got room URL:", data.roomUrl);
         setRoomUrl(data.roomUrl);
 
         // Mark room as created
@@ -93,6 +133,8 @@ const VideoCall = () => {
           .from("call_requests")
           .update({ room_created: true })
           .eq("id", callRequestId);
+
+        setCallState("joining");
 
         // Load Daily.co script dynamically
         if (!window.Daily) {
@@ -107,10 +149,10 @@ const VideoCall = () => {
         }
 
         // Wait for Daily to be available
-        await new Promise((resolve) => {
+        await new Promise<void>((resolve) => {
           const checkDaily = () => {
             if (window.Daily) {
-              resolve(true);
+              resolve();
             } else {
               setTimeout(checkDaily, 100);
             }
@@ -118,8 +160,10 @@ const VideoCall = () => {
           checkDaily();
         });
 
-        // Create the call frame
-        if (callFrameRef.current && window.Daily) {
+        // Create the call frame - only do this once
+        if (callFrameRef.current && window.Daily && !joinAttemptedRef.current) {
+          joinAttemptedRef.current = true;
+          
           const callFrame = window.Daily.createFrame(callFrameRef.current, {
             iframeStyle: {
               width: "100%",
@@ -139,6 +183,7 @@ const VideoCall = () => {
             if (event.participant && !event.participant.local) {
               setPartnerJoined(true);
               setWaitingForPartner(false);
+              setCallState("connected");
             }
           });
 
@@ -160,14 +205,14 @@ const VideoCall = () => {
 
           callFrame.on("error", (e: any) => {
             console.error("Daily error:", e);
-            toast({
-              title: "Call Error",
-              description: "There was an issue with the video call.",
-              variant: "destructive",
-            });
+            setError("There was an issue with the video call.");
+            setCallState("error");
           });
 
+          // Join the call
+          console.log("Joining Daily room:", data.roomUrl);
           await callFrame.join({ url: data.roomUrl });
+          console.log("Successfully joined Daily room");
           
           // Check for existing participants
           const participants = callFrame.participants();
@@ -175,6 +220,7 @@ const VideoCall = () => {
           if (remoteParticipants.length > 0) {
             setPartnerJoined(true);
             setWaitingForPartner(false);
+            setCallState("connected");
           }
 
           setLoading(false);
@@ -182,6 +228,7 @@ const VideoCall = () => {
       } catch (err: any) {
         console.error("Initialize call error:", err);
         setError(err.message || "Failed to initialize call");
+        setCallState("error");
         setLoading(false);
       }
     };
@@ -193,11 +240,11 @@ const VideoCall = () => {
         dailyRef.current.destroy();
       }
     };
-  }, [callRequestId, navigate, toast, queueType]);
+  }, [callRequestId, user, queueType, handleLeaveCall, toast]);
 
-  // Partner join timeout - if they don't join in 30 seconds, end the call
+  // Partner join timeout - if they don't join in 45 seconds, end the call
   useEffect(() => {
-    if (!loading && waitingForPartner && !error) {
+    if (!loading && waitingForPartner && callState !== "error") {
       const timeout = setTimeout(() => {
         if (waitingForPartner) {
           toast({
@@ -207,41 +254,11 @@ const VideoCall = () => {
           });
           handleLeaveCall();
         }
-      }, 30000);
+      }, 45000);
 
       return () => clearTimeout(timeout);
     }
-  }, [loading, waitingForPartner, error]);
-
-  const handleLeaveCall = async () => {
-    if (dailyRef.current) {
-      try {
-        await dailyRef.current.leave();
-        dailyRef.current.destroy();
-      } catch (e) {
-        console.error("Error leaving call:", e);
-      }
-    }
-
-    // Mark the call request as completed
-    if (callRequestId) {
-      await supabase
-        .from("call_requests")
-        .update({ 
-          status: "completed",
-          inviter_ready: false,
-          invitee_ready: false
-        })
-        .eq("id", callRequestId);
-    }
-
-    toast({
-      title: "Call ended",
-      description: "You have left the video call.",
-    });
-
-    navigate(returnRoute);
-  };
+  }, [loading, waitingForPartner, callState, handleLeaveCall, toast]);
 
   const toggleVideo = () => {
     if (dailyRef.current) {
@@ -274,6 +291,19 @@ const VideoCall = () => {
     );
   }
 
+  const getLoadingMessage = () => {
+    switch (callState) {
+      case "initializing":
+        return "Preparing call...";
+      case "fetching_room":
+        return "Creating video room...";
+      case "joining":
+        return "Joining video call...";
+      default:
+        return "Connecting...";
+    }
+  };
+
   return (
     <div className="min-h-screen bg-black flex flex-col">
       {/* Video Container */}
@@ -282,7 +312,7 @@ const VideoCall = () => {
           <div className="absolute inset-0 flex items-center justify-center bg-background z-10">
             <div className="text-center">
               <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
-              <p className="text-muted-foreground">Joining video call...</p>
+              <p className="text-muted-foreground">{getLoadingMessage()}</p>
             </div>
           </div>
         )}

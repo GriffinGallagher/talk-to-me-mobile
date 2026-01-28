@@ -181,7 +181,7 @@ export type Database = {
           {
             foreignKeyName: "video_calls_call_request_id_fkey"
             columns: ["call_request_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "call_requests"
             referencedColumns: ["id"]
           },
