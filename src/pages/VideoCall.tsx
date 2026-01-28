@@ -473,11 +473,11 @@ const VideoCall = () => {
   const showVideo = callState === "active";
 
   return (
-    <div className="min-h-screen bg-black flex flex-col">
-      {/* Video Container */}
-      <div className="flex-1 relative">
+    <div className="fixed inset-0 bg-black">
+      {/* Full-screen Video Container */}
+      <div className="absolute inset-0">
         {showSpinner && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background z-10">
+          <div className="absolute inset-0 flex items-center justify-center bg-background z-20">
             <div className="text-center">
               <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
               <p className="text-muted-foreground">{getLoadingMessage()}</p>
@@ -485,52 +485,75 @@ const VideoCall = () => {
           </div>
         )}
         
+        {/* Daily iframe - fills entire screen */}
         <div
           ref={callFrameRef}
-          className={`w-full h-full transition-opacity ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-          style={{ minHeight: "calc(100vh - 100px)" }}
+          className={`absolute inset-0 transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+          style={{
+            width: "100%",
+            height: "100%",
+          }}
         />
       </div>
 
-      {/* Controls */}
-      <div className="bg-card/90 backdrop-blur-sm p-4 safe-area-bottom">
-        <div className="flex items-center justify-center gap-4">
-          <Button
-            variant={isVideoOn ? "secondary" : "destructive"}
-            size="lg"
-            className="rounded-full w-14 h-14"
-            onClick={toggleVideo}
-          >
-            {isVideoOn ? (
-              <Video className="w-6 h-6" />
-            ) : (
-              <VideoOff className="w-6 h-6" />
-            )}
-          </Button>
+      {/* Floating Controls Overlay - positioned at bottom */}
+      {showVideo && (
+        <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none">
+          {/* Gradient fade for better visibility */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
+          
+          {/* Controls container with safe area */}
+          <div className="relative px-6 pb-8 pt-12 pointer-events-auto">
+            <div className="flex items-center justify-center gap-5">
+              {/* Video toggle */}
+              <Button
+                variant="ghost"
+                size="lg"
+                className={`rounded-full w-14 h-14 backdrop-blur-md transition-all ${
+                  isVideoOn 
+                    ? "bg-white/20 hover:bg-white/30 text-white" 
+                    : "bg-red-500/90 hover:bg-red-600 text-white"
+                }`}
+                onClick={toggleVideo}
+              >
+                {isVideoOn ? (
+                  <Video className="w-6 h-6" />
+                ) : (
+                  <VideoOff className="w-6 h-6" />
+                )}
+              </Button>
 
-          <Button
-            variant={isAudioOn ? "secondary" : "destructive"}
-            size="lg"
-            className="rounded-full w-14 h-14"
-            onClick={toggleAudio}
-          >
-            {isAudioOn ? (
-              <Mic className="w-6 h-6" />
-            ) : (
-              <MicOff className="w-6 h-6" />
-            )}
-          </Button>
+              {/* Audio toggle */}
+              <Button
+                variant="ghost"
+                size="lg"
+                className={`rounded-full w-14 h-14 backdrop-blur-md transition-all ${
+                  isAudioOn 
+                    ? "bg-white/20 hover:bg-white/30 text-white" 
+                    : "bg-red-500/90 hover:bg-red-600 text-white"
+                }`}
+                onClick={toggleAudio}
+              >
+                {isAudioOn ? (
+                  <Mic className="w-6 h-6" />
+                ) : (
+                  <MicOff className="w-6 h-6" />
+                )}
+              </Button>
 
-          <Button
-            variant="destructive"
-            size="lg"
-            className="rounded-full w-14 h-14"
-            onClick={handleLeaveCall}
-          >
-            <PhoneOff className="w-6 h-6" />
-          </Button>
+              {/* End call button - larger and red */}
+              <Button
+                variant="ghost"
+                size="lg"
+                className="rounded-full w-16 h-16 bg-red-500 hover:bg-red-600 text-white"
+                onClick={handleLeaveCall}
+              >
+                <PhoneOff className="w-7 h-7" />
+              </Button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
