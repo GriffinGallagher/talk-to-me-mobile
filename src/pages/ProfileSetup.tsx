@@ -42,7 +42,7 @@ const ProfileSetup = () => {
   const [userId, setUserId] = useState<string | null>(null);
   const [gender, setGender] = useState("");
   const [orientation, setOrientation] = useState("");
-  const [ageRange, setAgeRange] = useState([18, 50]);
+  const [ageRange, setAgeRange] = useState([18, 55]);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
 
   useEffect(() => {
@@ -336,21 +336,21 @@ const ProfileSetup = () => {
           {/* Age Preference */}
           <div className="space-y-4">
             <Label className="text-sm font-medium">
-              Age Preference: {ageRange[0]} - {ageRange[1]}
+              Age Preference: {ageRange[0]} - {ageRange[1] === 55 ? "55+" : ageRange[1]}
             </Label>
             <div className="px-2">
               <Slider
                 value={ageRange}
                 onValueChange={setAgeRange}
                 min={18}
-                max={100}
+                max={55}
                 step={1}
                 className="w-full"
               />
             </div>
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>18</span>
-              <span>100</span>
+              <span>55+</span>
             </div>
           </div>
 
