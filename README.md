@@ -36,6 +36,43 @@ npm i
 npm run dev
 ```
 
+### Skip phone verification (dev only)
+
+To work on the app without Twilio/SMS verification, add to your `.env`:
+
+```sh
+VITE_SKIP_PHONE_VERIFICATION=true
+```
+
+Then deploy the dev-only edge function (bypasses signup rate limit). From the project root:
+
+```sh
+# Option A: if Supabase CLI is installed globally
+supabase functions deploy dev-create-user
+
+# Option B: no global install (Windows-friendly)
+npx supabase functions deploy dev-create-user
+```
+
+If you haven’t linked the project yet, run `npx supabase link` (or `supabase link`) and follow the prompts.
+
+- **Sign up**: Fill the form → you’ll go straight to “Create account (dev)” and can create the account without a code (no “too many sign up attempts”).
+- **Log in**: Use the “Dev: skip verification” box with the same phone number and password.
+
+Remove this variable (or set it to `false`) before production.
+
+### Video calls (Daily.co)
+
+Local queue and national queue use [Daily.co](https://daily.co) for 1:1 video. The `create-daily-room` edge function needs a **Daily API key**.
+
+1. Get an API key from [Daily Dashboard](https://dashboard.daily.co/) → Developers → API keys.
+2. Set it as a secret for your Supabase project:
+   - **Dashboard**: Project Settings → Edge Functions → Secrets → add `DAILY_API_KEY`.
+   - **CLI**: `npx supabase secrets set DAILY_API_KEY=your_key_here` (after `npx supabase link`).
+3. Redeploy the function: `npx supabase functions deploy create-daily-room`.
+
+If the call screen shows “Daily API key not configured” or “Failed to create video room”, the secret isn’t set or the function wasn’t redeployed. You can test the key by invoking the `test-daily-room` function (Dashboard → Edge Functions → test-daily-room → Invoke).
+
 **Edit a file directly in GitHub**
 
 - Navigate to the desired file(s).

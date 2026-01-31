@@ -7,6 +7,8 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { Phone, ArrowRight } from "lucide-react";
 
+const skipVerification = import.meta.env.VITE_SKIP_PHONE_VERIFICATION === "true";
+
 const Login = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -14,6 +16,8 @@ const Login = () => {
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [code, setCode] = useState("");
+  const [devPassword, setDevPassword] = useState("");
+  const [devLoading, setDevLoading] = useState(false);
 
   const formatPhoneNumber = (phone: string): string => {
     const cleaned = phone.replace(/[^\d+]/g, "");
@@ -83,6 +87,36 @@ const Login = () => {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDevLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const formattedPhone = formatPhoneNumber(phoneNumber);
+    if (formattedPhone.length < 10 || !devPassword.trim()) {
+      toast({
+        title: "Invalid input",
+        description: "Enter phone and password.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setDevLoading(true);
+    try {
+      const digits = formattedPhone.replace(/\D/g, "");
+      const pseudoEmail = `p${digits}@phone.talktome.app`;
+      const { error } = await supabase.auth.signInWithPassword({
+        email: pseudoEmail,
+        password: devPassword,
+      });
+      if (error) throw error;
+      toast({ title: "Logged in (dev)", description: "Welcome back!" });
+      navigate("/main-menu");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Login failed.";
+      toast({ title: "Error", description: message, variant: "destructive" });
+    } finally {
+      setDevLoading(false);
     }
   };
 
@@ -182,6 +216,48 @@ const Login = () => {
               : "Enter the 6-digit code we sent you"}
           </p>
         </div>
+
+        {/* Dev: phone + password login (no OTP) */}
+        {skipVerification && (
+          <form
+            onSubmit={handleDevLogin}
+            className="space-y-4 p-4 rounded-xl border border-dashed border-muted-foreground/40 mb-6 animate-slide-up"
+          >
+            <p className="text-sm font-medium text-muted-foreground">
+              Dev: skip verification
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="dev-phone">Phone</Label>
+              <Input
+                id="dev-phone"
+                type="tel"
+                placeholder="+1 (555) 000-0000"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                className="input-mobile"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="dev-password">Password</Label>
+              <Input
+                id="dev-password"
+                type="password"
+                placeholder="Your password"
+                value={devPassword}
+                onChange={(e) => setDevPassword(e.target.value)}
+                className="input-mobile"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="w-full"
+              disabled={devLoading}
+            >
+              {devLoading ? "Logging in..." : "Dev: Log in"}
+            </Button>
+          </form>
+        )}
 
         {/* Form */}
         {step === "phone" ? (

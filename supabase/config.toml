@@ -21,5 +21,5 @@ verify_jwt = false
 [functions.get-blocked-users]
 verify_jwt = false
 
-[functions.check-phone-exists]
+[functions.dev-create-user]
 verify_jwt = false

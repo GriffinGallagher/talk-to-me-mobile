@@ -56,14 +56,30 @@ const SignUp = () => {
 
     setLoading(true);
 
+    const skipVerification =
+      import.meta.env.VITE_SKIP_PHONE_VERIFICATION === "true";
+
     try {
       // Store signup data in session storage for later use
-      sessionStorage.setItem("signupData", JSON.stringify({
-        firstName: formData.firstName.trim(),
-        age: parseInt(formData.age, 10),
-        phoneNumber: formattedPhone,
-        password: formData.password,
-      }));
+      sessionStorage.setItem(
+        "signupData",
+        JSON.stringify({
+          firstName: formData.firstName.trim(),
+          age: parseInt(formData.age, 10),
+          phoneNumber: formattedPhone,
+          password: formData.password,
+          ...(skipVerification && { skipVerification: true }),
+        })
+      );
+
+      if (skipVerification) {
+        toast({
+          title: "Dev mode",
+          description: "Skipping phone verification.",
+        });
+        navigate("/verify-phone");
+        return;
+      }
 
       // Send verification code via Twilio
       const response = await supabase.functions.invoke("twilio-send-code", {

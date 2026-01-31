@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { useAuth } from "@/hooks/useAuth";
 import { 
   Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle,
@@ -512,8 +513,19 @@ const VideoCall = () => {
         });
 
         if (roomError || !data?.roomUrl) {
-          console.error("Room creation error:", roomError);
-          throw new Error("Failed to create video room");
+          let message = roomError?.message || "Failed to create video room";
+          if (roomError instanceof FunctionsHttpError && roomError.context) {
+            try {
+              const body = await roomError.context.json();
+              if (body?.error && typeof body.error === "string") {
+                message = body.error;
+              }
+            } catch {
+              // keep message from roomError.message
+            }
+          }
+          console.error("Room creation error:", roomError, message);
+          throw new Error(message);
         }
 
         console.log("Got room URL:", data.roomUrl, "videoCallId:", data.videoCallId);
