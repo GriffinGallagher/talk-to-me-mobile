@@ -1,4 +1,4 @@
-project_id = "rhonbkxinlywdzeluzyq"
+project_id = "dqftmlgdlrkqvzcxgibu"
 
 [functions.twilio-send-code]
 verify_jwt = false
@@ -19,4 +19,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.get-blocked-users]
+verify_jwt = false
+
+[functions.check-phone-exists]
 verify_jwt = false
