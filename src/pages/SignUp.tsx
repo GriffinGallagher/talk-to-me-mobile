@@ -206,6 +206,19 @@ const SignUp = () => {
             </p>
           </div>
 
+          {/* Terms */}
+          <p className="text-xs text-muted-foreground text-center">
+            By signing up, you agree to our{" "}
+            <button
+              type="button"
+              onClick={() => navigate("/terms")}
+              className="text-primary font-medium hover:underline"
+            >
+              Terms of Service
+            </button>
+            .
+          </p>
+
           {/* Submit Button */}
           <Button
             type="submit"

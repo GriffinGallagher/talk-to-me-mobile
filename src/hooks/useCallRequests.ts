@@ -10,6 +10,8 @@ interface CallRequest {
   queue_type: string;
   city: string | null;
   state: string | null;
+  inviter_ready: boolean | null;
+  invitee_ready: boolean | null;
   created_at: string;
   updated_at: string;
 }
@@ -22,17 +24,20 @@ interface RequestWithProfile extends CallRequest {
     state: string | null;
     gender: string | null;
   };
+  accepter_photo_url?: string | null;
 }
 
 interface UseCallRequestsOptions {
-  queueType: "local" | "national";
+  queueType: "local" | "national" | "university";
   city?: string | null;
   state?: string | null;
+  universityId?: string | null;
 }
 
 export function useCallRequests(userId: string | null, options?: UseCallRequestsOptions) {
   const [incomingRequests, setIncomingRequests] = useState<RequestWithProfile[]>([]);
   const [outgoingRequest, setOutgoingRequest] = useState<CallRequest | null>(null);
+  const [acceptedOutgoingRequest, setAcceptedOutgoingRequest] = useState<RequestWithProfile | null>(null);
   const [loading, setLoading] = useState(false);
   const [previousRequestCount, setPreviousRequestCount] = useState(-1);
   const [newestRequest, setNewestRequest] = useState<RequestWithProfile | null>(null);
@@ -41,6 +46,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
   const queueType = options?.queueType || "local";
   const city = options?.city;
   const state = options?.state;
+  const universityId = options?.universityId;
 
   // Track when incoming requests change to detect new ones
   const updatePreviousCount = useCallback(() => {
@@ -63,6 +69,10 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     // For local queue, also filter by city and state
     if (queueType === "local" && city && state) {
       query = query.eq("city", city).eq("state", state);
+    }
+    // For university queue, filter by university_id
+    if (queueType === "university" && universityId) {
+      query = query.eq("university_id", universityId);
     }
 
     const { data, error } = await query;
@@ -100,20 +110,27 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     });
   };
 
-  // Fetch outgoing request (pending or recently accepted)
-  // We need to include "accepted" status so WaitingRoom can detect when
-  // the invitee accepts and navigate the inviter to the countdown page
+  // Fetch outgoing request (pending) - filtered by queue type
   const fetchOutgoingRequest = async () => {
     if (!userId) return;
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("call_requests")
       .select("*")
       .eq("from_user_id", userId)
-      .in("status", ["pending", "accepted"])
+      .eq("status", "pending")
+      .eq("queue_type", queueType)
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .limit(1);
+
+    if (queueType === "local" && city && state) {
+      query = query.eq("city", city).eq("state", state);
+    }
+    if (queueType === "university" && universityId) {
+      query = query.eq("university_id", universityId);
+    }
+
+    const { data, error } = await query.maybeSingle();
 
     if (error) {
       console.error("Error fetching outgoing request:", error);
@@ -121,6 +138,61 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     }
 
     setOutgoingRequest(data);
+  };
+
+  // Fetch accepted outgoing request - someone accepted our request, waiting for us to "Join Call"
+  const fetchAcceptedOutgoingRequest = async () => {
+    if (!userId) return;
+
+    let query = supabase
+      .from("call_requests")
+      .select("*")
+      .eq("from_user_id", userId)
+      .eq("status", "accepted")
+      .eq("inviter_ready", false)
+      .eq("queue_type", queueType)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (queueType === "university" && universityId) {
+      query = query.eq("university_id", universityId);
+    }
+
+    const { data, error } = await query.maybeSingle();
+
+    if (error) {
+      console.error("Error fetching accepted outgoing request:", error);
+      return;
+    }
+
+    if (!data) {
+      setAcceptedOutgoingRequest(null);
+      return;
+    }
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("first_name, age, city, state, gender")
+      .eq("user_id", data.to_user_id)
+      .maybeSingle();
+
+    let accepter_photo_url: string | null = null;
+    const { data: photos } = await supabase
+      .from("profile_photos")
+      .select("storage_path")
+      .eq("user_id", data.to_user_id)
+      .order("display_order", { ascending: true })
+      .limit(1);
+    if (photos && photos.length > 0) {
+      const { data: urlData } = supabase.storage.from("profile-photos").getPublicUrl(photos[0].storage_path);
+      accepter_photo_url = urlData?.publicUrl ?? null;
+    }
+
+    setAcceptedOutgoingRequest({
+      ...data,
+      profile: profile || undefined,
+      accepter_photo_url,
+    });
   };
 
   // Send a call request
@@ -154,6 +226,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
           queue_type: queueType,
           city: queueType === "local" ? (requestCity || city) : null,
           state: queueType === "local" ? (requestState || state) : null,
+          university_id: queueType === "university" ? universityId : null,
         });
 
       if (error) {
@@ -184,7 +257,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     }
   };
 
-  // Accept a request - set both users ready immediately
+  // Accept a request - invitee is ready; inviter will join later via "Join Call"
   const acceptRequest = async (requestId: string) => {
     console.log("useCallRequests: Accepting request", requestId);
     setLoading(true);
@@ -193,11 +266,8 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
         .from("call_requests")
         .update({ 
           status: "accepted",
-          // Acceptance should bring BOTH users into the call sequence immediately.
-          // Countdown/VideoCall still uses DB as source of truth; this avoids the invitee
-          // getting stuck waiting for the inviter to mark ready.
-          inviter_ready: true,
           invitee_ready: true,
+          inviter_ready: false,
           room_created: false
         })
         .eq("id", requestId);
@@ -207,7 +277,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
         throw error;
       }
 
-      console.log("useCallRequests: Request accepted successfully, both users marked ready");
+      console.log("useCallRequests: Request accepted, invitee ready, waiting for inviter");
       await fetchIncomingRequests();
       return true;
     } catch (error: any) {
@@ -249,7 +319,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     }
   };
 
-  // Cancel outgoing request
+  // Cancel outgoing request (inviter cancels their pending request)
   const cancelRequest = async () => {
     if (!outgoingRequest) return false;
 
@@ -277,12 +347,104 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     }
   };
 
+  // Cancel a specific request by ID (invitee cancels after accepting, or inviter cancels accepted)
+  const cancelRequestById = async (requestId: string) => {
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from("call_requests")
+        .update({ status: "cancelled", inviter_ready: false, invitee_ready: false })
+        .eq("id", requestId);
+
+      if (error) throw error;
+
+      setAcceptedOutgoingRequest(null);
+      await fetchOutgoingRequest();
+      await fetchAcceptedOutgoingRequest();
+      return true;
+    } catch (error: any) {
+      console.error("Error cancelling request:", error);
+      toast({
+        title: "Error",
+        description: "Failed to cancel request.",
+        variant: "destructive",
+      });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Cancel our outgoing requests when we go offline from the queue (removes from others' inboxes).
+  // Only cancel requests we SENT (from_user_id = userId). Do NOT cancel requests we accepted
+  // (to_user_id = userId) — we may be navigating to the waiting room to wait for the inviter.
+  const cancelOutgoingRequestsOnLeave = async () => {
+    if (!userId) return;
+
+    try {
+      // Cancel our pending outgoing requests
+      await supabase
+        .from("call_requests")
+        .update({
+          status: "cancelled",
+          inviter_ready: false,
+          invitee_ready: false,
+        })
+        .eq("from_user_id", userId)
+        .eq("status", "pending");
+
+      // Cancel our accepted outgoing requests where we haven't joined yet
+      await supabase
+        .from("call_requests")
+        .update({
+          status: "cancelled",
+          inviter_ready: false,
+          invitee_ready: false,
+        })
+        .eq("from_user_id", userId)
+        .eq("status", "accepted")
+        .or("inviter_ready.eq.false,inviter_ready.is.null");
+
+      setOutgoingRequest(null);
+      setAcceptedOutgoingRequest(null);
+    } catch (error) {
+      console.error("Error cancelling outgoing requests on leave:", error);
+    }
+  };
+
+  // Inviter marks ready and proceeds to call - called when user clicks "Join Call"
+  const joinAcceptedCall = async (requestId: string) => {
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from("call_requests")
+        .update({ inviter_ready: true })
+        .eq("id", requestId);
+
+      if (error) throw error;
+
+      setAcceptedOutgoingRequest(null);
+      return true;
+    } catch (error: any) {
+      console.error("Error joining call:", error);
+      toast({
+        title: "Error",
+        description: "Failed to join call.",
+        variant: "destructive",
+      });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Subscribe to realtime changes
   useEffect(() => {
     if (!userId) return;
 
     fetchIncomingRequests();
     fetchOutgoingRequest();
+    fetchAcceptedOutgoingRequest();
 
     const channel = supabase
       .channel(`call_requests_${queueType}_${userId}`)
@@ -308,6 +470,7 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
         },
         () => {
           fetchOutgoingRequest();
+          fetchAcceptedOutgoingRequest();
         }
       )
       .subscribe();
@@ -315,11 +478,23 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     return () => {
       channel.unsubscribe();
     };
-  }, [userId, queueType, city, state]);
+  }, [userId, queueType, city, state, universityId]);
+
+  // Refetch accepted/outgoing when window gains focus so inviter reliably sees "X accepted" banner
+  useEffect(() => {
+    if (!userId) return;
+    const onFocus = () => {
+      fetchOutgoingRequest();
+      fetchAcceptedOutgoingRequest();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [userId, queueType, city, state, universityId]);
 
   return {
     incomingRequests,
     outgoingRequest,
+    acceptedOutgoingRequest,
     loading,
     previousRequestCount,
     newestRequest,
@@ -328,9 +503,13 @@ export function useCallRequests(userId: string | null, options?: UseCallRequests
     acceptRequest,
     ignoreRequest,
     cancelRequest,
+    cancelRequestById,
+    cancelOutgoingRequestsOnLeave,
+    joinAcceptedCall,
     refetch: () => {
       fetchIncomingRequests();
       fetchOutgoingRequest();
+      fetchAcceptedOutgoingRequest();
     },
   };
 }

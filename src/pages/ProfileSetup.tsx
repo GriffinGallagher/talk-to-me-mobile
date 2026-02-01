@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { UniversitySelector } from "@/components/UniversitySelector";
 import { Camera, X, Plus, ArrowRight, User } from "lucide-react";
 
 interface PhotoUpload {
@@ -28,8 +29,8 @@ const GENDER_OPTIONS = [
 ];
 
 const ORIENTATION_OPTIONS = [
-  { value: "heterosexual", label: "Straight" },
-  { value: "homosexual", label: "Gay" },
+  { value: "straight", label: "Straight" },
+  { value: "gay", label: "Gay" },
   { value: "queer", label: "Queer" },
 ];
 
@@ -44,6 +45,7 @@ const ProfileSetup = () => {
   const [orientation, setOrientation] = useState("");
   const [ageRange, setAgeRange] = useState([18, 55]);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
+  const [universityId, setUniversityId] = useState<string | null>(null);
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -198,6 +200,7 @@ const ProfileSetup = () => {
           sexual_orientation: orientation,
           age_preference_min: ageRange[0],
           age_preference_max: ageRange[1],
+          university_id: universityId,
           profile_setup_complete: true,
         })
         .eq("user_id", userId);
@@ -353,6 +356,12 @@ const ProfileSetup = () => {
               <span>55+</span>
             </div>
           </div>
+
+          {/* University (optional) */}
+          <UniversitySelector
+            universityId={universityId}
+            onSave={(id) => setUniversityId(id ?? null)}
+          />
 
           {/* Submit Button */}
           <Button

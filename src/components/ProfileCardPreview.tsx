@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { User, MapPin, ChevronLeft, ChevronRight } from "lucide-react";
@@ -12,15 +12,19 @@ interface ProfileCardPreviewProps {
   photoUrls: string[];
 }
 
-export function ProfileCardPreview({ 
-  firstName, 
-  age, 
-  gender, 
-  city, 
-  state, 
-  photoUrls 
+export function ProfileCardPreview({
+  firstName,
+  age,
+  gender,
+  city,
+  state,
+  photoUrls,
 }: ProfileCardPreviewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
+
+  useEffect(() => {
+    setCurrentIndex(0);
+  }, [photoUrls]);
 
   const handlePrevious = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -33,12 +37,8 @@ export function ProfileCardPreview({
   };
 
   const totalPhotos = photoUrls.length;
-  const currentPhoto = photoUrls[currentIndex] || "";
-
-  // Reset index if it's out of bounds
-  if (currentIndex >= totalPhotos && totalPhotos > 0) {
-    setCurrentIndex(0);
-  }
+  const safeIndex = totalPhotos > 0 ? Math.min(currentIndex, totalPhotos - 1) : 0;
+  const currentPhoto = photoUrls[safeIndex] || "";
 
   return (
     <Card className="overflow-hidden bg-card border-border">
@@ -47,7 +47,7 @@ export function ProfileCardPreview({
           <>
             <img
               src={currentPhoto}
-              alt={`${firstName}'s profile photo ${currentIndex + 1}`}
+              alt={`${firstName}'s profile photo ${safeIndex + 1}`}
               className="w-full h-full object-cover transition-opacity duration-300"
             />
             
@@ -89,7 +89,7 @@ export function ProfileCardPreview({
                       setCurrentIndex(index);
                     }}
                     className={`w-2 h-2 rounded-full transition-colors ${
-                      index === currentIndex ? "bg-white" : "bg-white/50"
+                      index === safeIndex ? "bg-white" : "bg-white/50"
                     }`}
                     aria-label={`Go to photo ${index + 1}`}
                   />

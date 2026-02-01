@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { User, MapPin, Globe, Check, Loader2 } from "lucide-react";
+import { User, MapPin, Globe, GraduationCap, Check, Loader2 } from "lucide-react";
 
 const CallCountdown = () => {
   const navigate = useNavigate();
@@ -12,7 +12,7 @@ const CallCountdown = () => {
   const [searchParams] = useSearchParams();
   
   const requestId = searchParams.get("requestId");
-  const queueType = (searchParams.get("queue") as "local" | "national") || "local";
+  const queueType = (searchParams.get("queue") as "local" | "national" | "university") || "local";
   
   const [countdown, setCountdown] = useState(5);
   const [partnerProfile, setPartnerProfile] = useState<{
@@ -28,7 +28,12 @@ const CallCountdown = () => {
   const [requestCancelled, setRequestCancelled] = useState(false);
   
   const hasMarkedReady = useRef(false);
-  const returnRoute = queueType === "national" ? "/national-queue" : "/local-queue";
+  const returnRoute =
+    queueType === "national"
+      ? "/national-queue"
+      : queueType === "university"
+        ? "/university-queue"
+        : "/local-queue";
 
   // Fetch current user and request details, mark as ready
   useEffect(() => {
@@ -336,6 +341,9 @@ const CallCountdown = () => {
           <p className="text-sm text-muted-foreground mb-6">
             {partnerProfile.city}, {partnerProfile.state}
           </p>
+        )}
+        {queueType === "university" && (
+          <p className="text-sm text-muted-foreground mb-6">University Queue</p>
         )}
 
         {/* Countdown or Waiting Display */}

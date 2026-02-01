@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, MapPin, Radio, Settings, Users, Inbox } from "lucide-react";
+import { ArrowLeft, MapPin, Radio, Users, Inbox } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,6 +11,7 @@ import { LocationSelector } from "@/components/LocationSelector";
 import { ProfileBrowser } from "@/components/ProfileBrowser";
 import { RequestsList } from "@/components/RequestsList";
 import { NewRequestBanner } from "@/components/NewRequestBanner";
+import { AcceptedRequestBanner } from "@/components/AcceptedRequestBanner";
 import { useOnlinePresence } from "@/hooks/useOnlinePresence";
 import { useCallRequests } from "@/hooks/useCallRequests";
 
@@ -22,6 +23,8 @@ interface Profile {
   gender: string | null;
   city: string | null;
   state: string | null;
+  age_preference_min: number | null;
+  age_preference_max: number | null;
 }
 
 const LocalQueue = () => {
@@ -37,6 +40,8 @@ const LocalQueue = () => {
   const [activeTab, setActiveTab] = useState("browse");
 
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  // Backend-authoritative: user_ids that pass RLS (mutual age + location + not blocked)
+  const [allowedBrowsableUserIds, setAllowedBrowsableUserIds] = useState<string[]>([]);
 
   const { onlineUsers, isOnline, trackPresence, untrackPresence } = useOnlinePresence(
     profile?.city || null,
@@ -44,10 +49,50 @@ const LocalQueue = () => {
     profile?.user_id || null
   );
 
-  // Filter out blocked users from the online users list
+  // Fetch which online users we're allowed to see: RLS enforces mutual age + city/state + not blocked
+  // Only clear when we have no profile; when candidateIds is empty (e.g. transient presence sync) keep previous list to avoid flash/blank
+  useEffect(() => {
+    if (!profile?.user_id) {
+      setAllowedBrowsableUserIds([]);
+      return;
+    }
+    const candidateIds = onlineUsers
+      .filter((u) => !blockedUserIds.includes(u.user_id))
+      .map((u) => u.user_id);
+    if (candidateIds.length === 0) return;
+    const run = async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("user_id")
+        .in("user_id", candidateIds);
+      if (error) {
+        console.error("Error fetching browsable user IDs:", error);
+        return;
+      }
+      setAllowedBrowsableUserIds((data ?? []).map((r) => r.user_id));
+    };
+    run();
+  }, [profile?.user_id, onlineUsers, blockedUserIds]);
+
+  // Display list: online, not blocked, and allowed by backend (mutual age + location)
   const filteredOnlineUsers = onlineUsers.filter(
-    (user) => !blockedUserIds.includes(user.user_id)
+    (u) =>
+      !blockedUserIds.includes(u.user_id) &&
+      allowedBrowsableUserIds.includes(u.user_id)
   );
+
+  // Sort by age preference: closest to center of preferred range first. Safe for missing/undefined age.
+  const sortedOnlineUsers = (() => {
+    const min = profile?.age_preference_min ?? 18;
+    const max = profile?.age_preference_max ?? 100;
+    const mid = (min + max) / 2;
+    const safeAge = (u: { age?: number }) =>
+      typeof u.age === "number" && !Number.isNaN(u.age) ? u.age : mid;
+    return [...filteredOnlineUsers].sort(
+      (a, b) =>
+        Math.abs(safeAge(a) - mid) - Math.abs(safeAge(b) - mid)
+    );
+  })();
 
   const handleUserBlocked = (blockedUserId: string) => {
     setBlockedUserIds((prev) => [...prev, blockedUserId]);
@@ -55,13 +100,16 @@ const LocalQueue = () => {
 
   const { 
     incomingRequests, 
+    acceptedOutgoingRequest,
     loading: requestLoading, 
     previousRequestCount,
     newestRequest,
     updatePreviousCount,
     sendRequest, 
     acceptRequest, 
-    ignoreRequest 
+    ignoreRequest,
+    joinAcceptedCall,
+    cancelOutgoingRequestsOnLeave,
   } = useCallRequests(profile?.user_id || null, {
     queueType: "local",
     city: profile?.city,
@@ -91,7 +139,7 @@ const LocalQueue = () => {
       try {
         const { data, error } = await supabase
           .from("profiles")
-          .select("id, user_id, first_name, age, gender, city, state")
+          .select("id, user_id, first_name, age, gender, city, state, age_preference_min, age_preference_max")
           .eq("user_id", user.id)
           .maybeSingle();
 
@@ -118,6 +166,26 @@ const LocalQueue = () => {
 
     fetchProfile();
   }, [user, toast]);
+
+  // Mark as "in queue" when user has city/state (entered from main menu or has location)
+  useEffect(() => {
+    if (!profile || !profile.city || !profile.state || isInQueue) return;
+    setIsInQueue(true);
+  }, [profile?.id, profile?.city, profile?.state, isInQueue]);
+
+  // Track presence only after channel is subscribed (so others see us)
+  useEffect(() => {
+    if (!isInQueue || !isOnline || !profile?.city || !profile?.state) return;
+    trackPresence({
+      id: profile.id,
+      user_id: profile.user_id,
+      first_name: profile.first_name,
+      age: profile.age,
+      gender: profile.gender,
+      city: profile.city,
+      state: profile.state,
+    });
+  }, [isInQueue, isOnline, profile?.id, profile?.user_id, profile?.first_name, profile?.age, profile?.gender, profile?.city, profile?.state, trackPresence]);
 
   const handleSaveLocation = async (city: string, state: string) => {
     if (!profile) return;
@@ -149,47 +217,33 @@ const LocalQueue = () => {
     }
   };
 
-  const handleEnterQueue = async () => {
-    if (!profile || !profile.city || !profile.state) return;
-
-    setIsInQueue(true);
-    await trackPresence({
-      id: profile.id,
-      user_id: profile.user_id,
-      first_name: profile.first_name,
-      age: profile.age,
-      gender: profile.gender,
-      city: profile.city,
-      state: profile.state,
-    });
-
-    toast({
-      title: "You're online!",
-      description: `You're now visible to others in ${profile.city}, ${profile.state}`,
-    });
-  };
-
   const handleLeaveQueue = async () => {
+    await cancelOutgoingRequestsOnLeave();
     await untrackPresence();
     setIsInQueue(false);
-    toast({
-      title: "You're offline",
-      description: "You're no longer visible to others",
-    });
   };
+
+  // On unmount (navigate away or close tab): mark offline and cancel outgoing requests
+  const leaveRef = useRef({ cancelOutgoingRequestsOnLeave, untrackPresence, isInQueue });
+  leaveRef.current = { cancelOutgoingRequestsOnLeave, untrackPresence, isInQueue };
+  useEffect(() => {
+    return () => {
+      const { isInQueue: wasInQueue, cancelOutgoingRequestsOnLeave: cancel, untrackPresence: untrack } = leaveRef.current;
+      if (wasInQueue) {
+        cancel();
+        untrack();
+      }
+    };
+  }, []);
 
   const handleSendRequest = async (toUserId: string) => {
     return await sendRequest(toUserId, profile?.city || undefined, profile?.state || undefined);
   };
 
   const handleAcceptRequest = async (requestId: string) => {
-    console.log("LocalQueue: Accepting request", requestId);
     const success = await acceptRequest(requestId);
-    console.log("LocalQueue: Accept result", success);
     if (success) {
-      // Navigate to countdown screen before video call
-      console.log("LocalQueue: Navigating to countdown for request", requestId);
-      navigate(`/call-countdown?requestId=${requestId}&queue=local`);
+      navigate(`/waiting-room?requestId=${requestId}&queue=local`);
     }
   };
 
@@ -212,8 +266,8 @@ const LocalQueue = () => {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => {
-                if (isInQueue) handleLeaveQueue();
+              onClick={async () => {
+                if (isInQueue) await handleLeaveQueue();
                 navigate("/main-menu");
               }}
               className="text-muted-foreground hover:text-foreground"
@@ -224,17 +278,6 @@ const LocalQueue = () => {
               Local Queue
             </h1>
           </div>
-          
-          {profile?.city && profile?.state && !showLocationEdit && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowLocationEdit(true)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <Settings className="w-5 h-5" />
-            </Button>
-          )}
         </div>
 
         {/* Location Edit Mode */}
@@ -279,26 +322,21 @@ const LocalQueue = () => {
               )}
             </div>
 
-            {/* Queue Actions */}
-            {!isInQueue ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center">
-                <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mb-6">
-                  <MapPin className="w-12 h-12 text-primary" />
-                </div>
-                <h2 className="text-xl font-semibold text-foreground mb-2">
-                  Ready to connect?
-                </h2>
-                <p className="text-muted-foreground max-w-xs mb-8">
-                  Go online to browse profiles and be visible to others in {profile.city}.
-                </p>
-                <Button size="lg" onClick={handleEnterQueue} className="px-8">
-                  Go Online
-                </Button>
-              </div>
-            ) : (
+            {/* Browse and Requests - auto online when you have location */}
             <>
               {/* Tabs for Browse and Requests */}
               <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1 flex flex-col relative">
+                {/* Accepted Request Banner - someone accepted our request, we can join */}
+                {acceptedOutgoingRequest && (
+                  <AcceptedRequestBanner
+                    accepterName={acceptedOutgoingRequest.profile?.first_name || "Someone"}
+                    accepterPhotoUrl={acceptedOutgoingRequest.accepter_photo_url}
+                    requestId={acceptedOutgoingRequest.id}
+                    queueType="local"
+                    onJoinCall={joinAcceptedCall}
+                    loading={requestLoading}
+                  />
+                )}
                 {/* New Request Banner - only show when on browse tab */}
                 {activeTab === "browse" && (
                   <NewRequestBanner
@@ -328,7 +366,7 @@ const LocalQueue = () => {
 
                 <TabsContent value="browse" className="flex-1 flex flex-col mt-0">
                   <ProfileBrowser
-                    users={filteredOnlineUsers}
+                    users={sortedOnlineUsers}
                     city={profile.city}
                     state={profile.state}
                     currentUserId={profile.user_id}
@@ -339,14 +377,16 @@ const LocalQueue = () => {
                   />
                 </TabsContent>
 
-                  <TabsContent value="requests" className="flex-1 mt-0">
-                    <RequestsList
-                      requests={incomingRequests}
-                      onAccept={handleAcceptRequest}
-                      onIgnore={ignoreRequest}
-                      loading={requestLoading}
-                      emptyMessage={`No requests from ${profile.city}`}
-                    />
+                  <TabsContent value="requests" className="flex-1 flex flex-col min-h-0 mt-0 overflow-hidden">
+                    <div className="flex-1 min-h-0 overflow-y-auto">
+                      <RequestsList
+                        requests={incomingRequests}
+                        onAccept={handleAcceptRequest}
+                        onIgnore={ignoreRequest}
+                        loading={requestLoading}
+                        emptyMessage={`No requests from ${profile.city}`}
+                      />
+                    </div>
                   </TabsContent>
                 </Tabs>
 
@@ -361,7 +401,6 @@ const LocalQueue = () => {
                   </Button>
                 </div>
               </>
-            )}
           </div>
         )}
       </div>

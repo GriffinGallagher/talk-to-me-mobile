@@ -12,11 +12,13 @@ import ProfileSetup from "./pages/ProfileSetup";
 import MainMenu from "./pages/MainMenu";
 import LocalQueue from "./pages/LocalQueue";
 import NationalQueue from "./pages/NationalQueue";
+import UniversityQueue from "./pages/UniversityQueue";
 import ViewLikes from "./pages/ViewLikes";
 import WaitingRoom from "./pages/WaitingRoom";
 import VideoCall from "./pages/VideoCall";
 import CallCountdown from "./pages/CallCountdown";
 import Settings from "./pages/Settings";
+import TermsOfService from "./pages/TermsOfService";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,11 +40,13 @@ const App = () => (
               <Route path="/main-menu" element={<MainMenu />} />
               <Route path="/local-queue" element={<LocalQueue />} />
               <Route path="/national-queue" element={<NationalQueue />} />
+              <Route path="/university-queue" element={<UniversityQueue />} />
               <Route path="/view-likes" element={<ViewLikes />} />
               <Route path="/waiting-room" element={<WaitingRoom />} />
               <Route path="/call-countdown" element={<CallCountdown />} />
               <Route path="/video-call" element={<VideoCall />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/terms" element={<TermsOfService />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>

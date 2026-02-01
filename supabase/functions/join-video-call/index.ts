@@ -11,7 +11,7 @@ interface JoinRequest {
   videoCallId: string;
 }
 
-const CALL_DURATION_SECONDS = 30;
+const CALL_DURATION_SECONDS = 60;
 
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {

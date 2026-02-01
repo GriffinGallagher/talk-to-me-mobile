@@ -344,6 +344,17 @@ const Login = () => {
             Sign up
           </button>
         </p>
+
+        {/* Terms Link */}
+        <p className="text-center mt-3 text-xs text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => navigate("/terms")}
+            className="text-primary/80 hover:underline"
+          >
+            Terms of Service
+          </button>
+        </p>
       </div>
     </div>
   );

@@ -29,9 +29,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   ArrowLeft, User, Ban, Camera, X, Plus, Loader2, 
-  UserX, MapPin, Eye
+  UserX, MapPin, Eye, GraduationCap, FileText
 } from "lucide-react";
 import { ProfileCardPreview } from "@/components/ProfileCardPreview";
+import { UniversitySelector } from "@/components/UniversitySelector";
 
 interface Profile {
   id: string;
@@ -42,6 +43,7 @@ interface Profile {
   sexual_orientation: string | null;
   city: string | null;
   state: string | null;
+  university_id: string | null;
   age_preference_min: number | null;
   age_preference_max: number | null;
 }
@@ -76,8 +78,8 @@ const GENDER_OPTIONS = [
 ];
 
 const ORIENTATION_OPTIONS = [
-  { value: "heterosexual", label: "Straight" },
-  { value: "homosexual", label: "Gay" },
+  { value: "straight", label: "Straight" },
+  { value: "gay", label: "Gay" },
   { value: "queer", label: "Queer" },
 ];
 
@@ -100,6 +102,7 @@ const Settings = () => {
   const [gender, setGender] = useState("");
   const [orientation, setOrientation] = useState("");
   const [ageRange, setAgeRange] = useState<number[]>([18, 55]);
+  const [universityId, setUniversityId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
 
   useEffect(() => {
@@ -115,7 +118,7 @@ const Settings = () => {
     try {
       const { data: profileData, error } = await supabase
         .from("profiles")
-        .select("id, user_id, first_name, age, gender, sexual_orientation, city, state, age_preference_min, age_preference_max")
+        .select("id, user_id, first_name, age, gender, sexual_orientation, city, state, university_id, age_preference_min, age_preference_max")
         .eq("user_id", user.id)
         .maybeSingle();
 
@@ -126,6 +129,7 @@ const Settings = () => {
         setFirstName(profileData.first_name);
         setGender(profileData.gender || "");
         setOrientation(profileData.sexual_orientation || "");
+        setUniversityId(profileData.university_id ?? null);
         setAgeRange([
           profileData.age_preference_min ?? 18,
           profileData.age_preference_max ?? 55
@@ -328,6 +332,7 @@ const Settings = () => {
           first_name: firstName.trim(),
           gender: gender || null,
           sexual_orientation: orientation || null,
+          university_id: universityId,
           age_preference_min: ageRange[0],
           age_preference_max: ageRange[1],
         })
@@ -583,6 +588,21 @@ const Settings = () => {
               </div>
             </div>
 
+            {/* University */}
+            <div className="space-y-2">
+              <Label className="text-sm font-medium flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                University
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Your school for the University Queue. Optional.
+              </p>
+              <UniversitySelector
+                universityId={universityId}
+                onSave={(id) => setUniversityId(id ?? null)}
+              />
+            </div>
+
             {/* Info Display */}
             {profile && (
               <Card className="bg-muted/30">
@@ -616,6 +636,16 @@ const Settings = () => {
                 "Save Changes"
               )}
             </Button>
+
+            {/* Terms Link */}
+            <button
+              type="button"
+              onClick={() => navigate("/terms")}
+              className="w-full flex items-center gap-2 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <FileText className="w-4 h-4" />
+              Terms of Service
+            </button>
           </TabsContent>
 
           {/* Blocked Users Tab */}

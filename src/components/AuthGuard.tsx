@@ -9,10 +9,10 @@ interface AuthGuardProps {
 }
 
 // Routes that don't require authentication
-const publicRoutes = ["/signup", "/login", "/verify-phone"];
+const publicRoutes = ["/signup", "/login", "/verify-phone", "/terms"];
 
 // Routes that require profile setup to be complete
-const protectedRoutes = ["/main-menu", "/local-queue", "/national-queue", "/view-likes", "/waiting-room", "/call-countdown", "/video-call"];
+const protectedRoutes = ["/main-menu", "/local-queue", "/national-queue", "/university-queue", "/view-likes", "/waiting-room", "/call-countdown", "/video-call"];
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const { user, loading } = useAuth();

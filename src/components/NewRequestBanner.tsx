@@ -12,7 +12,7 @@ interface RequestProfile {
 
 interface NewRequestBannerProps {
   requestCount: number;
-  queueType: "local" | "national";
+  queueType: "local" | "national" | "university";
   onViewRequests: () => void;
   previousCount: number;
   newestRequestProfile?: RequestProfile | null;
@@ -52,7 +52,8 @@ export function NewRequestBanner({
     return null;
   }
 
-  const queueLabel = queueType === "local" ? "local" : "nationwide";
+  const queueLabel =
+    queueType === "local" ? "local" : queueType === "university" ? "university" : "nationwide";
 
   // Build the message based on whether we have the requester's name
   let message: string;

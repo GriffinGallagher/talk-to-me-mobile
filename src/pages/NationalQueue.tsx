@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Globe, Radio, Users, Inbox } from "lucide-react";
+import { ArrowLeft, Radio, Users, Inbox } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { ProfileBrowser } from "@/components/ProfileBrowser";
 import { RequestsList } from "@/components/RequestsList";
 import { NewRequestBanner } from "@/components/NewRequestBanner";
+import { AcceptedRequestBanner } from "@/components/AcceptedRequestBanner";
 import { useCallRequests } from "@/hooks/useCallRequests";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -20,6 +21,8 @@ interface Profile {
   gender: string | null;
   city: string | null;
   state: string | null;
+  age_preference_min: number | null;
+  age_preference_max: number | null;
 }
 
 interface OnlineUser {
@@ -44,11 +47,53 @@ const NationalQueue = () => {
   const [channel, setChannel] = useState<RealtimeChannel | null>(null);
   const [activeTab, setActiveTab] = useState("browse");
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  // Backend-authoritative: user_ids that pass RLS (mutual age + not blocked)
+  const [allowedBrowsableUserIds, setAllowedBrowsableUserIds] = useState<string[]>([]);
 
-  // Filter out blocked users from the online users list
+  // Fetch which online users we're allowed to see: RLS enforces mutual age + not blocked (nationwide)
+  // Only clear when we have no profile; when candidateIds is empty (e.g. transient presence sync) keep previous list to avoid flash/blank
+  useEffect(() => {
+    if (!profile?.user_id) {
+      setAllowedBrowsableUserIds([]);
+      return;
+    }
+    const candidateIds = onlineUsers
+      .filter((u) => !blockedUserIds.includes(u.user_id))
+      .map((u) => u.user_id);
+    if (candidateIds.length === 0) return;
+    const run = async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("user_id")
+        .in("user_id", candidateIds);
+      if (error) {
+        console.error("Error fetching browsable user IDs:", error);
+        return;
+      }
+      setAllowedBrowsableUserIds((data ?? []).map((r) => r.user_id));
+    };
+    run();
+  }, [profile?.user_id, onlineUsers, blockedUserIds]);
+
+  // Display list: online, not blocked, and allowed by backend (mutual age)
   const filteredOnlineUsers = onlineUsers.filter(
-    (user) => !blockedUserIds.includes(user.user_id)
+    (u) =>
+      !blockedUserIds.includes(u.user_id) &&
+      allowedBrowsableUserIds.includes(u.user_id)
   );
+
+  // Sort by age preference: closest to center of preferred range first. Safe for missing/undefined age.
+  const sortedOnlineUsers = (() => {
+    const min = profile?.age_preference_min ?? 18;
+    const max = profile?.age_preference_max ?? 100;
+    const mid = (min + max) / 2;
+    const safeAge = (u: { age?: number }) =>
+      typeof u.age === "number" && !Number.isNaN(u.age) ? u.age : mid;
+    return [...filteredOnlineUsers].sort(
+      (a, b) =>
+        Math.abs(safeAge(a) - mid) - Math.abs(safeAge(b) - mid)
+    );
+  })();
 
   const handleUserBlocked = (blockedUserId: string) => {
     setBlockedUserIds((prev) => [...prev, blockedUserId]);
@@ -56,13 +101,16 @@ const NationalQueue = () => {
 
   const { 
     incomingRequests, 
+    acceptedOutgoingRequest,
     loading: requestLoading, 
     previousRequestCount,
     newestRequest,
     updatePreviousCount,
     sendRequest, 
     acceptRequest, 
-    ignoreRequest 
+    ignoreRequest,
+    joinAcceptedCall,
+    cancelOutgoingRequestsOnLeave,
   } = useCallRequests(profile?.user_id || null, {
     queueType: "national",
   });
@@ -98,7 +146,7 @@ const NationalQueue = () => {
       try {
         const { data, error } = await supabase
           .from("profiles")
-          .select("id, user_id, first_name, age, gender, city, state")
+          .select("id, user_id, first_name, age, gender, city, state, age_preference_min, age_preference_max")
           .eq("user_id", user.id)
           .maybeSingle();
 
@@ -122,11 +170,11 @@ const NationalQueue = () => {
     fetchProfile();
   }, [user, toast]);
 
-  const handleEnterQueue = async () => {
-    if (!profile) return;
+  // Auto-enter national queue when profile loads (no separate "Go Online" step)
+  useEffect(() => {
+    if (!profile?.user_id || channel) return;
 
     const channelName = "national-queue";
-    
     const newChannel = supabase.channel(channelName, {
       config: {
         presence: {
@@ -139,14 +187,12 @@ const NationalQueue = () => {
       .on("presence", { event: "sync" }, () => {
         const presenceState = newChannel.presenceState();
         const users: OnlineUser[] = [];
-        
         Object.entries(presenceState).forEach(([key, presences]) => {
           if (key !== profile.user_id && presences.length > 0) {
             const presence = presences[0] as unknown as OnlineUser;
             users.push(presence);
           }
         });
-        
         setOnlineUsers(users);
       })
       .subscribe(async (status) => {
@@ -160,19 +206,20 @@ const NationalQueue = () => {
             city: profile.city || "Unknown",
             state: profile.state || "US",
           });
-          
           setIsInQueue(true);
-          toast({
-            title: "You're online!",
-            description: "You're now visible to everyone nationwide",
-          });
+          setChannel(newChannel);
         }
       });
 
     setChannel(newChannel);
-  };
+
+    return () => {
+      newChannel.unsubscribe();
+    };
+  }, [profile?.user_id]);
 
   const handleLeaveQueue = async () => {
+    await cancelOutgoingRequestsOnLeave();
     if (channel) {
       await channel.untrack();
       channel.unsubscribe();
@@ -180,10 +227,6 @@ const NationalQueue = () => {
     }
     setIsInQueue(false);
     setOnlineUsers([]);
-    toast({
-      title: "You're offline",
-      description: "You're no longer visible to others",
-    });
   };
 
   const handleSendRequest = async (toUserId: string) => {
@@ -191,13 +234,9 @@ const NationalQueue = () => {
   };
 
   const handleAcceptRequest = async (requestId: string) => {
-    console.log("NationalQueue: Accepting request", requestId);
     const success = await acceptRequest(requestId);
-    console.log("NationalQueue: Accept result", success);
     if (success) {
-      // Navigate to countdown screen before video call
-      console.log("NationalQueue: Navigating to countdown for request", requestId);
-      navigate(`/call-countdown?requestId=${requestId}&queue=national`);
+      navigate(`/waiting-room?requestId=${requestId}&queue=national`);
     }
   };
 
@@ -238,27 +277,22 @@ const NationalQueue = () => {
           )}
         </div>
 
-        {/* Queue Content */}
+        {/* Queue Content - Browse and Requests (auto-online when page loads) */}
         <div className="flex-1 flex flex-col animate-fade-in">
-          {!isInQueue ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center">
-              <div className="w-24 h-24 bg-accent/10 rounded-full flex items-center justify-center mb-6">
-                <Globe className="w-12 h-12 text-accent" />
-              </div>
-              <h2 className="text-xl font-semibold text-foreground mb-2">
-                Go Nationwide
-              </h2>
-              <p className="text-muted-foreground max-w-xs mb-8">
-                Connect with people from all across the country.
-              </p>
-              <Button size="lg" onClick={handleEnterQueue} className="px-8">
-                Go Online
-              </Button>
-            </div>
-          ) : (
-            <>
-              {/* Tabs for Browse and Requests */}
-              <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1 flex flex-col relative">
+          <>
+            {/* Tabs for Browse and Requests */}
+            <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1 flex flex-col relative">
+                {/* Accepted Request Banner - someone accepted our request, we can join */}
+                {acceptedOutgoingRequest && (
+                  <AcceptedRequestBanner
+                    accepterName={acceptedOutgoingRequest.profile?.first_name || "Someone"}
+                    accepterPhotoUrl={acceptedOutgoingRequest.accepter_photo_url}
+                    requestId={acceptedOutgoingRequest.id}
+                    queueType="national"
+                    onJoinCall={joinAcceptedCall}
+                    loading={requestLoading}
+                  />
+                )}
                 {/* New Request Banner - only show when on browse tab */}
                 {activeTab === "browse" && (
                   <NewRequestBanner
@@ -288,7 +322,7 @@ const NationalQueue = () => {
 
                 <TabsContent value="browse" className="flex-1 flex flex-col mt-0">
                   <ProfileBrowser
-                    users={filteredOnlineUsers}
+                    users={sortedOnlineUsers}
                     city="Nationwide"
                     state="US"
                     currentUserId={profile?.user_id || null}
@@ -299,29 +333,30 @@ const NationalQueue = () => {
                   />
                 </TabsContent>
 
-                <TabsContent value="requests" className="flex-1 mt-0">
-                  <RequestsList
-                    requests={incomingRequests}
-                    onAccept={handleAcceptRequest}
-                    onIgnore={ignoreRequest}
-                    loading={requestLoading}
-                    emptyMessage="No nationwide requests"
-                  />
+                <TabsContent value="requests" className="flex-1 flex flex-col min-h-0 mt-0 overflow-hidden">
+                  <div className="flex-1 min-h-0 overflow-y-auto">
+                    <RequestsList
+                      requests={incomingRequests}
+                      onAccept={handleAcceptRequest}
+                      onIgnore={ignoreRequest}
+                      loading={requestLoading}
+                      emptyMessage="No nationwide requests"
+                    />
+                  </div>
                 </TabsContent>
-              </Tabs>
+            </Tabs>
 
-              {/* Leave Queue Button */}
-              <div className="mt-6 pt-4 border-t border-border">
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={handleLeaveQueue}
-                >
-                  Go Offline
-                </Button>
-              </div>
-            </>
-          )}
+            {/* Leave Queue Button */}
+            <div className="mt-6 pt-4 border-t border-border">
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={handleLeaveQueue}
+              >
+                Go Offline
+              </Button>
+            </div>
+          </>
         </div>
       </div>
     </div>

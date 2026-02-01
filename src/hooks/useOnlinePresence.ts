@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -70,21 +70,21 @@ export function useOnlinePresence(city: string | null, state: string | null, use
     };
   }, [city, state, userId]);
 
-  const trackPresence = async (profileData: Omit<OnlineUser, 'online_at'>) => {
+  const trackPresence = useCallback(async (profileData: Omit<OnlineUser, 'online_at'>) => {
     if (channel) {
       await channel.track({
         ...profileData,
         online_at: new Date().toISOString(),
       });
     }
-  };
+  }, [channel]);
 
-  const untrackPresence = async () => {
+  const untrackPresence = useCallback(async () => {
     if (channel) {
       await channel.untrack();
       setIsOnline(false);
     }
-  };
+  }, [channel]);
 
   return {
     onlineUsers,

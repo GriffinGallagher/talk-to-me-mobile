@@ -8,26 +8,26 @@
 
 @layer base {
   :root {
-    /* Warm, inviting palette with coral accent */
-    --background: 30 20% 98%;
-    --foreground: 240 10% 10%;
+    /* Pastel blue palette (less light, still pastel) */
+    --background: 210 45% 91%;
+    --foreground: 210 25% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 10%;
+    --card-foreground: 210 25% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 10%;
+    --popover-foreground: 210 25% 12%;
 
-    /* Coral primary - warm and inviting */
+    /* Coral primary - warm and inviting (unchanged for contrast) */
     --primary: 12 76% 61%;
     --primary-foreground: 0 0% 100%;
 
-    /* Soft cream secondary */
-    --secondary: 30 30% 94%;
-    --secondary-foreground: 240 10% 20%;
+    /* Soft pastel blue secondary */
+    --secondary: 210 42% 86%;
+    --secondary-foreground: 210 25% 20%;
 
-    --muted: 30 15% 92%;
-    --muted-foreground: 240 5% 45%;
+    --muted: 210 38% 85%;
+    --muted-foreground: 210 15% 42%;
 
     /* Teal accent for success states */
     --accent: 174 60% 45%;
@@ -36,26 +36,26 @@
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 30 15% 88%;
-    --input: 30 15% 88%;
+    --border: 210 35% 82%;
+    --input: 210 35% 82%;
     --ring: 12 76% 61%;
 
     --radius: 1rem;
 
-    /* Custom tokens */
+    /* Custom tokens - pastel blue gradients */
     --gradient-warm: linear-gradient(135deg, hsl(12 76% 61%) 0%, hsl(25 85% 55%) 100%);
-    --gradient-soft: linear-gradient(180deg, hsl(30 20% 98%) 0%, hsl(30 30% 94%) 100%);
+    --gradient-soft: linear-gradient(180deg, hsl(210 45% 91%) 0%, hsl(210 42% 87%) 100%);
     --shadow-soft: 0 4px 24px -4px hsl(12 76% 61% / 0.15);
-    --shadow-elevated: 0 12px 40px -8px hsl(240 10% 10% / 0.12);
+    --shadow-elevated: 0 12px 40px -8px hsl(210 25% 12% / 0.08);
 
     /* Sidebar - keeping for compatibility */
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-background: 210 42% 89%;
+    --sidebar-foreground: 210 25% 20%;
     --sidebar-primary: 240 5.9% 10%;
     --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
+    --sidebar-accent: 210 38% 85%;
+    --sidebar-accent-foreground: 210 25% 15%;
+    --sidebar-border: 210 35% 82%;
     --sidebar-ring: 12 76% 61%;
   }
 

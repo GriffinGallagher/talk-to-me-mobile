@@ -18,6 +18,7 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
+    setCurrentIndex(0);
     const fetchPhotos = async () => {
       const { data: photos } = await supabase
         .from("profile_photos")
@@ -32,8 +33,10 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
             .getPublicUrl(photo.storage_path);
           return urlData?.publicUrl || "";
         }).filter(Boolean);
-        
+
         setPhotoUrls(urls);
+      } else {
+        setPhotoUrls([]);
       }
     };
 
@@ -51,7 +54,9 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
   };
 
   const totalPhotos = photoUrls.length;
-  const currentPhoto = photoUrls[currentIndex];
+  const safePhotoIndex =
+    totalPhotos > 0 ? Math.min(currentIndex, totalPhotos - 1) : 0;
+  const currentPhoto = photoUrls[safePhotoIndex];
 
   return (
     <Card className="overflow-hidden bg-card border-border">
@@ -60,7 +65,7 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
           <>
             <img
               src={currentPhoto}
-              alt={`${firstName}'s profile photo ${currentIndex + 1}`}
+              alt={`${firstName ?? "User"}'s profile photo ${safePhotoIndex + 1}`}
               className="w-full h-full object-cover transition-opacity duration-300"
             />
             
@@ -87,7 +92,7 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
             {/* Position indicator */}
             {totalPhotos > 0 && (
               <div className="absolute top-3 right-3 px-2 py-1 rounded-full bg-black/50 text-white text-xs font-medium">
-                {currentIndex + 1}/{totalPhotos}
+                {safePhotoIndex + 1}/{totalPhotos}
               </div>
             )}
 
@@ -102,7 +107,7 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
                       setCurrentIndex(index);
                     }}
                     className={`w-2 h-2 rounded-full transition-colors ${
-                      index === currentIndex ? "bg-white" : "bg-white/50"
+                      index === safePhotoIndex ? "bg-white" : "bg-white/50"
                     }`}
                     aria-label={`Go to photo ${index + 1}`}
                   />

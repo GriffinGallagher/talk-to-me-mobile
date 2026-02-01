@@ -35,6 +35,30 @@ export type Database = {
         }
         Relationships: []
       }
+      universities: {
+        Row: {
+          id: string
+          name: string
+          state_code: string | null
+          logo_url: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          state_code?: string | null
+          logo_url?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          state_code?: string | null
+          logo_url?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       call_requests: {
         Row: {
           city: string | null
@@ -48,6 +72,7 @@ export type Database = {
           state: string | null
           status: string
           to_user_id: string
+          university_id: string | null
           updated_at: string
         }
         Insert: {
@@ -62,6 +87,7 @@ export type Database = {
           state?: string | null
           status?: string
           to_user_id: string
+          university_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -76,6 +102,7 @@ export type Database = {
           state?: string | null
           status?: string
           to_user_id?: string
+          university_id?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -155,6 +182,7 @@ export type Database = {
           profile_setup_complete: boolean
           sexual_orientation: string | null
           state: string | null
+          university_id: string | null
           updated_at: string
           user_id: string
         }
@@ -173,6 +201,7 @@ export type Database = {
           profile_setup_complete?: boolean
           sexual_orientation?: string | null
           state?: string | null
+          university_id?: string | null
           updated_at?: string
           user_id: string
         }
@@ -191,6 +220,7 @@ export type Database = {
           profile_setup_complete?: boolean
           sexual_orientation?: string | null
           state?: string | null
+          university_id?: string | null
           updated_at?: string
           user_id?: string
         }

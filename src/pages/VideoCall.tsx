@@ -22,14 +22,15 @@ import {
 
 type CallState = "initializing" | "fetching_room" | "joining" | "waiting_for_partner" | "active" | "ended" | "error";
 
-const CALL_DURATION_SECONDS = 30;
+const CALL_DURATION_SECONDS = 60;
 
 const VideoCall = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const callFrameRef = useRef<HTMLDivElement>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
   const dailyRef = useRef<any>(null);
   const joinAttemptedRef = useRef(false);
   const joinNotifiedRef = useRef(false);
@@ -45,6 +46,7 @@ const VideoCall = () => {
   const [videoCallId, setVideoCallId] = useState<string | null>(null);
   const [userDisplayName, setUserDisplayName] = useState<string>("Guest");
   const [partnerId, setPartnerId] = useState<string | null>(null);
+  const [partnerDisplayName, setPartnerDisplayName] = useState<string>("");
   const [isInviter, setIsInviter] = useState(false);
   
   // Timer state - synced from database
@@ -158,16 +160,8 @@ const VideoCall = () => {
           .eq("id", videoCallId);
       }
 
-      if (callRequestId) {
-        // Use 'accepted' instead of 'completed' to avoid constraint violation
-        await supabase
-          .from("call_requests")
-          .update({ 
-            inviter_ready: false,
-            invitee_ready: false
-          })
-          .eq("id", callRequestId);
-      }
+      // Do not reset inviter_ready/invitee_ready so the "Join call?" banner
+      // does not reappear after the call ends (banner only shows when inviter_ready is false).
     }
   }, [isInviter, videoCallId, callRequestId]);
 
@@ -191,11 +185,6 @@ const VideoCall = () => {
     
     console.log("Timer ended - isInviter:", isInviter);
     setCallState("ended");
-    
-    toast({
-      title: "Time's up!",
-      description: "The call has ended. Check your Likes to see if you matched!",
-    });
 
     // Only inviter triggers the actual call end
     if (isInviter) {
@@ -276,6 +265,56 @@ const VideoCall = () => {
       }
     } catch (err) {
       console.error("Error notifying join:", err);
+    }
+  }, []);
+
+  // Attach participant video/audio tracks to our own video elements (no Daily iframe UI)
+  const updateParticipantMedia = useCallback(() => {
+    const call = dailyRef.current;
+    const remoteEl = remoteVideoRef.current;
+    const localEl = localVideoRef.current;
+    if (!call || (!remoteEl && !localEl)) return;
+
+    const participants = call.participants?.() ?? {};
+    const local = participants.local;
+    const remote = Object.values(participants).find((p: any) => !p.local) as any;
+
+    const playableOrLoading = (s: string) => s === "playable" || s === "loading";
+
+    if (localEl && local?.tracks?.video) {
+      const vt = local.tracks.video;
+      const track = vt?.persistentTrack && playableOrLoading(vt?.state) ? vt.persistentTrack : null;
+      if (track) {
+        const stream = localEl.srcObject as MediaStream | null;
+        if (stream?.getVideoTracks?.()?.[0] !== track) {
+          const newStream = new MediaStream([track]);
+          localEl.srcObject = newStream;
+          localEl.muted = true;
+        }
+      } else if (localEl.srcObject) {
+        localEl.srcObject = null;
+      }
+    }
+
+    if (remoteEl && remote?.tracks) {
+      const videoTrack = remote.tracks.video?.persistentTrack && playableOrLoading(remote.tracks.video?.state)
+        ? remote.tracks.video.persistentTrack
+        : null;
+      const audioTrack = remote.tracks.audio?.persistentTrack && playableOrLoading(remote.tracks.audio?.state)
+        ? remote.tracks.audio.persistentTrack
+        : null;
+      const tracks = [videoTrack, audioTrack].filter(Boolean) as MediaStreamTrack[];
+      if (tracks.length > 0) {
+        const stream = remoteEl.srcObject as MediaStream | null;
+        const existing = stream ? [...(stream.getVideoTracks?.() ?? []), ...(stream.getAudioTracks?.() ?? [])] : [];
+        const same = existing.length === tracks.length && tracks.every((t) => existing.some((e) => e.id === t.id));
+        if (!same) {
+          remoteEl.srcObject = new MediaStream(tracks);
+          remoteEl.muted = false;
+        }
+      } else if (remoteEl.srcObject) {
+        remoteEl.srcObject = null;
+      }
     }
   }, []);
 
@@ -410,6 +449,36 @@ const VideoCall = () => {
     };
   }, [videoCallId, toast, navigate, returnRoute]);
 
+  // Listen for likes from call partner during the call – show "X Liked you!" toast
+  useEffect(() => {
+    if (!user?.id || !partnerId || !videoCallId) return;
+
+    const channel = supabase
+      .channel(`likes_during_call_${videoCallId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "likes",
+          filter: `to_user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const newLike = payload.new as { from_user_id: string };
+          if (newLike.from_user_id === partnerId) {
+            toast({
+              title: `${partnerDisplayName || "Someone"} Liked you!`,
+            });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [user?.id, partnerId, videoCallId, partnerDisplayName, toast]);
+
   useEffect(() => {
     if (callState === "active") {
       console.log("Video UI mounted: callState is active");
@@ -491,6 +560,14 @@ const VideoCall = () => {
           : callRequest.from_user_id;
         setPartnerId(partner);
 
+        // Fetch partner's name for "X Liked you!" notification
+        const { data: partnerProfile } = await supabase
+          .from("profiles")
+          .select("first_name")
+          .eq("user_id", partner)
+          .maybeSingle();
+        setPartnerDisplayName(partnerProfile?.first_name || "Someone");
+
         setCallState("fetching_room");
 
         const { data: profileData } = await supabase
@@ -564,27 +641,20 @@ const VideoCall = () => {
           checkDaily();
         });
 
-        if (callFrameRef.current && window.Daily && !joinAttemptedRef.current) {
+        if (window.Daily && !joinAttemptedRef.current) {
           joinAttemptedRef.current = true;
-          
-          const callFrame = window.Daily.createFrame(callFrameRef.current, {
-            iframeStyle: {
-              width: "100%",
-              height: "100%",
-              border: "0",
-              borderRadius: "0",
-            },
-            showLeaveButton: false,
-            showFullscreenButton: false,
+
+          const callObject = window.Daily.createCallObject({
             startVideoOff: false,
             startAudioOff: false,
           });
 
-          dailyRef.current = callFrame;
+          dailyRef.current = callObject;
 
-          callFrame.on("joined-meeting", async () => {
+          callObject.on("joined-meeting", async () => {
             console.log("We joined the Daily meeting");
-            
+            updateParticipantMedia();
+
             if (data.videoCallId) {
               notifyJoined(data.videoCallId);
             }
@@ -594,58 +664,61 @@ const VideoCall = () => {
               .select("status, call_started_at, call_duration_seconds")
               .eq("id", data.videoCallId)
               .maybeSingle();
-            
+
             if (currentCall?.status === "active") {
               console.log("Call already active - showing video UI immediately");
               setCallState("active");
               setLoading(false);
-              // Sync timer from database
               if (currentCall.call_started_at) {
                 setCallStartedAt(currentCall.call_started_at);
                 setCallDurationSeconds(currentCall.call_duration_seconds || CALL_DURATION_SECONDS);
               }
             } else {
-              setCallState((prev) => prev === "active" ? "active" : "waiting_for_partner");
+              setCallState((prev) => (prev === "active" ? "active" : "waiting_for_partner"));
             }
 
             void tryActivateCallFromParticipants();
           });
 
-          callFrame.on("participant-joined", (event: any) => {
-            console.log("Participant joined:", event);
+          callObject.on("participant-joined", () => {
+            updateParticipantMedia();
             void tryActivateCallFromParticipants();
           });
 
-          callFrame.on("participant-left", (event: any) => {
-            console.log("Participant left:", event);
+          callObject.on("participant-updated", () => {
+            updateParticipantMedia();
+          });
+
+          callObject.on("track-started", () => {
+            updateParticipantMedia();
+          });
+
+          callObject.on("track-stopped", () => {
+            updateParticipantMedia();
+          });
+
+          callObject.on("participant-left", (event: any) => {
             activatedRef.current = false;
+            updateParticipantMedia();
             if (event.participant && !event.participant.local) {
               toast({
                 title: "Partner disconnected",
                 description: "The other person has left the call.",
               });
-              // Give a moment to show the toast, then leave
-              setTimeout(() => {
-                handleLeaveCall();
-              }, 1500);
+              setTimeout(() => handleLeaveCall(), 1500);
             }
           });
 
-          callFrame.on("left-meeting", () => {
-            handleLeaveCall();
-          });
+          callObject.on("left-meeting", () => handleLeaveCall());
 
-          callFrame.on("error", (e: any) => {
+          callObject.on("error", (e: any) => {
             console.error("Daily error:", e);
             setError("There was an issue with the video call.");
             setCallState("error");
           });
 
           console.log("Joining Daily room:", data.roomUrl, "as", displayName);
-          callFrame.join({ 
-            url: data.roomUrl,
-            userName: displayName,
-          });
+          callObject.join({ url: data.roomUrl, userName: displayName });
         }
       } catch (err: any) {
         console.error("Initialize call error:", err);
@@ -665,7 +738,7 @@ const VideoCall = () => {
         clearInterval(timerIntervalRef.current);
       }
     };
-  }, [callRequestId, user, queueType, handleLeaveCall, toast, notifyJoined, tryActivateCallFromParticipants]);
+  }, [callRequestId, user, queueType, handleLeaveCall, toast, notifyJoined, tryActivateCallFromParticipants, updateParticipantMedia]);
 
   const toggleVideo = () => {
     if (dailyRef.current) {
@@ -724,7 +797,7 @@ const VideoCall = () => {
   return (
     <>
       <div className="fixed inset-0 bg-black">
-        {/* Full-screen Video Container */}
+        {/* Full-screen video area: remote (main) + local (small self-view) — no Daily iframe UI */}
         <div className="absolute inset-0">
           {showSpinner && (
             <div className="absolute inset-0 flex items-center justify-center bg-background z-20">
@@ -734,15 +807,24 @@ const VideoCall = () => {
               </div>
             </div>
           )}
-          
-          {/* Daily iframe - fills entire screen */}
-          <div
-            ref={callFrameRef}
-            className={`absolute inset-0 transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-            style={{
-              width: "100%",
-              height: "100%",
-            }}
+
+          {/* Remote participant — fills window */}
+          <video
+            ref={remoteVideoRef}
+            autoPlay
+            playsInline
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+            style={{ backgroundColor: "var(--background)" }}
+          />
+
+          {/* Local participant — small self-view, top-right */}
+          <video
+            ref={localVideoRef}
+            autoPlay
+            playsInline
+            muted
+            className={`absolute top-4 right-4 w-28 h-36 sm:w-32 sm:h-40 md:w-36 md:h-48 object-cover rounded-xl border-2 border-white/30 shadow-lg bg-muted transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+            style={{ transform: "scaleX(-1)" }}
           />
         </div>
 
