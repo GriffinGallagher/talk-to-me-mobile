@@ -29,10 +29,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   ArrowLeft, User, Ban, Camera, X, Plus, Loader2, 
-  UserX, MapPin, Eye, GraduationCap, FileText
+  UserX, MapPin, Eye, GraduationCap, FileText, Trash2, BadgeCheck
 } from "lucide-react";
 import { ProfileCardPreview } from "@/components/ProfileCardPreview";
 import { UniversitySelector } from "@/components/UniversitySelector";
+import { FaceVerification } from "@/components/FaceVerification";
 
 interface Profile {
   id: string;
@@ -46,6 +47,7 @@ interface Profile {
   university_id: string | null;
   age_preference_min: number | null;
   age_preference_max: number | null;
+  face_verified: boolean;
 }
 
 interface BlockedUser {
@@ -104,6 +106,7 @@ const Settings = () => {
   const [ageRange, setAgeRange] = useState<number[]>([18, 55]);
   const [universityId, setUniversityId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
+  const [showFaceVerification, setShowFaceVerification] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -118,7 +121,7 @@ const Settings = () => {
     try {
       const { data: profileData, error } = await supabase
         .from("profiles")
-        .select("id, user_id, first_name, age, gender, sexual_orientation, city, state, university_id, age_preference_min, age_preference_max")
+        .select("id, user_id, first_name, age, gender, sexual_orientation, city, state, university_id, age_preference_min, age_preference_max, face_verified")
         .eq("user_id", user.id)
         .maybeSingle();
 
@@ -410,8 +413,9 @@ const Settings = () => {
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
-        {/* Header */}
+        {/* Header: TLKD in line with title */}
         <div className="flex items-center gap-4 mb-6">
+          <span className="app-name flex-shrink-0">TLKD</span>
           <Button
             variant="ghost"
             size="icon"
@@ -588,6 +592,35 @@ const Settings = () => {
               </div>
             </div>
 
+            {/* Face verification */}
+            <div className="space-y-2">
+              <Label className="text-sm font-medium flex items-center gap-2">
+                <BadgeCheck className="w-4 h-4 text-primary" />
+                Face verification
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Verify that your face matches your profile photo. Verified users get a badge on their profile.
+              </p>
+              <div className="flex items-center gap-3">
+                {profile?.face_verified ? (
+                  <span className="inline-flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
+                    <BadgeCheck className="w-4 h-4" />
+                    Verified
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowFaceVerification(true)}
+                    disabled={photos.length === 0}
+                  >
+                    {photos.length === 0 ? "Add a photo first" : "Verify my face"}
+                  </Button>
+                )}
+              </div>
+            </div>
+
             {/* University */}
             <div className="space-y-2">
               <Label className="text-sm font-medium flex items-center gap-2">
@@ -637,15 +670,33 @@ const Settings = () => {
               )}
             </Button>
 
-            {/* Terms Link */}
-            <button
-              type="button"
-              onClick={() => navigate("/terms")}
-              className="w-full flex items-center gap-2 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <FileText className="w-4 h-4" />
-              Terms of Service
-            </button>
+            {/* Legal Links */}
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => navigate("/terms")}
+                className="w-full flex items-center gap-2 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <FileText className="w-4 h-4" />
+                Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/privacy")}
+                className="w-full flex items-center gap-2 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <FileText className="w-4 h-4" />
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/settings/delete-account")}
+                className="w-full flex items-center gap-2 py-3 text-sm text-muted-foreground hover:text-destructive transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                Delete account
+              </button>
+            </div>
           </TabsContent>
 
           {/* Blocked Users Tab */}
@@ -752,6 +803,12 @@ const Settings = () => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        <FaceVerification
+          open={showFaceVerification}
+          onOpenChange={setShowFaceVerification}
+          onSuccess={fetchProfile}
+        />
       </div>
     </div>
   );

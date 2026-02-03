@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { User, MapPin, ChevronLeft, ChevronRight } from "lucide-react";
+import { User, MapPin, ChevronLeft, ChevronRight, BadgeCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 interface ProfileCardProps {
@@ -11,9 +11,10 @@ interface ProfileCardProps {
   gender: string | null;
   city: string;
   state: string;
+  faceVerified?: boolean;
 }
 
-export function ProfileCard({ userId, firstName, age, gender, city, state }: ProfileCardProps) {
+export function ProfileCard({ userId, firstName, age, gender, city, state, faceVerified }: ProfileCardProps) {
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -126,8 +127,14 @@ export function ProfileCard({ userId, firstName, age, gender, city, state }: Pro
         
         {/* Profile info overlay */}
         <div className="absolute bottom-0 left-0 right-0 p-4 text-white pointer-events-none">
-          <h3 className="text-2xl font-bold">
+          <h3 className="text-2xl font-bold flex items-center gap-2 flex-wrap">
             {firstName}, {age}
+            {faceVerified && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/90 px-2 py-0.5 text-xs font-medium" title="Face verified">
+                <BadgeCheck className="w-4 h-4" />
+                Verified
+              </span>
+            )}
           </h3>
           <div className="flex items-center gap-2 mt-1 text-white/80">
             <MapPin className="w-4 h-4" />

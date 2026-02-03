@@ -255,9 +255,13 @@ const WaitingRoom = () => {
     return (
       <div className="screen-container items-center justify-center">
         <div className="flex flex-col items-center text-center max-w-sm mx-auto">
-          <div className={`flex items-center gap-1.5 mb-6 px-3 py-1.5 rounded-full bg-muted`}>
-            <QueueIcon className={`w-4 h-4 ${queueColor}`} />
-            <span className={`text-sm font-medium ${queueColor}`}>{queueLabel}</span>
+          {/* Header: TLKD in line with queue badge */}
+          <div className="flex items-center justify-center gap-4 mb-6 w-full">
+            <span className="app-name flex-shrink-0">TLKD</span>
+            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-muted`}>
+              <QueueIcon className={`w-4 h-4 ${queueColor}`} />
+              <span className={`text-sm font-medium ${queueColor}`}>{queueLabel}</span>
+            </div>
           </div>
           <div className="relative mb-6">
             <div className="w-32 h-32 rounded-full overflow-hidden bg-muted border-4 border-primary/20">
@@ -329,10 +333,13 @@ const WaitingRoom = () => {
   return (
     <div className="screen-container items-center justify-center">
       <div className="flex flex-col items-center text-center max-w-sm mx-auto">
-        {/* Queue Badge */}
-        <div className={`flex items-center gap-1.5 mb-6 px-3 py-1.5 rounded-full bg-muted`}>
-          <QueueIcon className={`w-4 h-4 ${queueColor}`} />
-          <span className={`text-sm font-medium ${queueColor}`}>{queueLabel}</span>
+        {/* Header: TLKD in line with queue badge */}
+        <div className="flex items-center justify-center gap-4 mb-6 w-full">
+          <span className="app-name flex-shrink-0">TLKD</span>
+          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-muted`}>
+            <QueueIcon className={`w-4 h-4 ${queueColor}`} />
+            <span className={`text-sm font-medium ${queueColor}`}>{queueLabel}</span>
+          </div>
         </div>
 
         {/* Profile Photo */}

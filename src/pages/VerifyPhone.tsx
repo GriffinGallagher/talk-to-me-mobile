@@ -326,34 +326,37 @@ const VerifyPhone = () => {
 
   return (
     <div className="screen-container">
-      <div className="flex-1 flex flex-col justify-center max-w-md mx-auto w-full">
+      <div className="flex-1 flex flex-col justify-center max-w-md mx-auto w-full relative">
         {/* Back Button */}
         <button
           onClick={() => navigate("/signup")}
-          className="absolute top-6 left-6 flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+          className="absolute top-6 left-6 flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors z-10"
         >
           <ArrowLeft className="w-5 h-5" />
           Back
         </button>
 
-        {/* Header */}
-        <div className="text-center mb-8 animate-fade-in">
-          <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Phone className="w-8 h-8 text-primary" />
+        {/* Header: TLKD in line with title */}
+        <div className="flex items-center gap-4 mb-8 animate-fade-in pl-12">
+          <span className="app-name flex-shrink-0">TLKD</span>
+          <div className="flex-1 flex flex-col items-center text-center min-w-0 pr-12">
+            <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Phone className="w-8 h-8 text-primary" />
+            </div>
+            <h1 className="text-3xl font-bold font-display text-foreground mb-2">
+              {signupData?.skipVerification ? "Create account (dev)" : "Verify Your Phone"}
+            </h1>
+            <p className="text-muted-foreground">
+              {signupData?.skipVerification ? (
+                <>Phone: <span className="text-foreground font-medium">{maskedPhone}</span></>
+              ) : (
+                <>
+                  Enter the 6-digit code sent to<br />
+                  <span className="text-foreground font-medium">{maskedPhone}</span>
+                </>
+              )}
+            </p>
           </div>
-          <h1 className="text-3xl font-bold font-display text-foreground mb-2">
-            {signupData?.skipVerification ? "Create account (dev)" : "Verify Your Phone"}
-          </h1>
-          <p className="text-muted-foreground">
-            {signupData?.skipVerification ? (
-              <>Phone: <span className="text-foreground font-medium">{maskedPhone}</span></>
-            ) : (
-              <>
-                Enter the 6-digit code sent to<br />
-                <span className="text-foreground font-medium">{maskedPhone}</span>
-              </>
-            )}
-          </p>
         </div>
 
         {signupData?.skipVerification ? (

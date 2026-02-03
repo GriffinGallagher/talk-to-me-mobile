@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { useAuth } from "@/hooks/useAuth";
 import { 
-  Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle,
+  Mic, MicOff, PhoneOff, Loader2, AlertCircle,
   Heart, Flag, Clock
 } from "lucide-react";
 import {
@@ -40,7 +40,6 @@ const VideoCall = () => {
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isVideoOn, setIsVideoOn] = useState(true);
   const [isAudioOn, setIsAudioOn] = useState(true);
   const [callState, setCallState] = useState<CallState>("initializing");
   const [videoCallId, setVideoCallId] = useState<string | null>(null);
@@ -740,13 +739,6 @@ const VideoCall = () => {
     };
   }, [callRequestId, user, queueType, handleLeaveCall, toast, notifyJoined, tryActivateCallFromParticipants, updateParticipantMedia]);
 
-  const toggleVideo = () => {
-    if (dailyRef.current) {
-      dailyRef.current.setLocalVideo(!isVideoOn);
-      setIsVideoOn(!isVideoOn);
-    }
-  };
-
   const toggleAudio = () => {
     if (dailyRef.current) {
       dailyRef.current.setLocalAudio(!isAudioOn);
@@ -817,15 +809,25 @@ const VideoCall = () => {
             style={{ backgroundColor: "var(--background)" }}
           />
 
-          {/* Local participant — small self-view, top-right */}
-          <video
-            ref={localVideoRef}
-            autoPlay
-            playsInline
-            muted
-            className={`absolute top-4 right-4 w-28 h-36 sm:w-32 sm:h-40 md:w-36 md:h-48 object-cover rounded-xl border-2 border-white/30 shadow-lg bg-muted transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-            style={{ transform: "scaleX(-1)" }}
-          />
+          {/* TLKD.com branding — top-left over remote (partner) video, larger instance */}
+          {showVideo && (
+            <span className="app-name !bg-white absolute top-4 left-4 z-10 text-2xl md:text-3xl px-4 py-2">
+              TLKD.com
+            </span>
+          )}
+
+          {/* Local participant — small self-view, top-right; TLKD.com centered on bottom, half overlapping */}
+          <div className={`absolute top-4 right-4 flex flex-col items-center transition-opacity duration-300 ${showVideo ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+            <video
+              ref={localVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className="w-28 h-36 sm:w-32 sm:h-40 md:w-36 md:h-48 object-cover rounded-xl border-2 border-white/30 shadow-lg bg-muted"
+              style={{ transform: "scaleX(-1)" }}
+            />
+            <span className="app-name !bg-white -mt-4 relative z-10">TLKD.com</span>
+          </div>
         </div>
 
         {/* Timer display - top center */}
@@ -880,24 +882,6 @@ const VideoCall = () => {
 
               {/* Media controls row */}
               <div className="flex items-center justify-center gap-4">
-                {/* Video toggle */}
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  className={`rounded-full w-12 h-12 backdrop-blur-md transition-all ${
-                    isVideoOn 
-                      ? "bg-white/20 hover:bg-white/30 text-white" 
-                      : "bg-red-500/90 hover:bg-red-600 text-white"
-                  }`}
-                  onClick={toggleVideo}
-                >
-                  {isVideoOn ? (
-                    <Video className="w-5 h-5" />
-                  ) : (
-                    <VideoOff className="w-5 h-5" />
-                  )}
-                </Button>
-
                 {/* End call button - larger and red */}
                 <Button
                   variant="ghost"

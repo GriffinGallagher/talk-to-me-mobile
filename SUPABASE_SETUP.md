@@ -152,17 +152,63 @@ Sign-in and sign-up use Supabase **Edge Functions** (e.g. `check-phone-exists`, 
    npx supabase functions deploy twilio-send-code
    npx supabase functions deploy twilio-verify-code
    npx supabase functions deploy phone-login
+   npx supabase functions deploy verify-face
    ```
    Or deploy everything at once:
    ```powershell
    npx supabase functions deploy
    ```
+   (Face verification also needs AWS secrets; see **Face Verification (AWS Rekognition)** below.)
 
 3. **Set Twilio secrets** (needed for sending/verifying SMS codes):
    - In [Supabase Dashboard](https://app.supabase.com) → your project → **Project Settings** → **Edge Functions** → **Secrets**
    - Add: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (from your [Twilio Console](https://console.twilio.com))
 
 4. **Verify**: In the Dashboard under **Edge Functions**, you should see the deployed functions listed.
+
+## Face Verification (AWS Rekognition)
+
+Face verification compares a live selfie to the user's profile photo using AWS Rekognition.
+
+### 1. Create IAM user and credentials (AWS Console)
+
+1. Go to [IAM → Users](https://console.aws.amazon.com/iam/home#/users) → **Create user**.
+2. User name: e.g. `supabase-rekognition`. **Access key - Programmatic access**.
+3. **Attach policies directly** → **Create policy** (opens new tab):
+   - Service: **Rekognition**
+   - Actions: **CompareFaces** (under Read).
+   - Resources: **All resources** (or restrict to your account/region if you prefer).
+   - Policy name: e.g. `RekognitionCompareFacesOnly`, then **Create policy**.
+4. Back on the user tab, refresh and attach `RekognitionCompareFacesOnly`.
+5. Create user, then **Create access key** (or use an existing key). Copy **Access key ID** and **Secret access key**; you won’t see the secret again.
+
+### 2. Set Supabase Edge Function secrets
+
+In [Supabase Dashboard](https://app.supabase.com) → your project → **Project Settings** → **Edge Functions** → **Secrets**, add:
+
+| Secret | Value |
+|--------|--------|
+| `AWS_ACCESS_KEY_ID` | Your IAM access key ID |
+| `AWS_SECRET_ACCESS_KEY` | Your IAM secret access key |
+| `AWS_REGION` | e.g. `us-east-1` (optional; defaults to us-east-1) |
+
+Or via CLI (after `npx supabase link`):
+
+```powershell
+npx supabase secrets set AWS_ACCESS_KEY_ID=your_access_key_here
+npx supabase secrets set AWS_SECRET_ACCESS_KEY=your_secret_key_here
+npx supabase secrets set AWS_REGION=us-east-1
+```
+
+### 3. Deploy the verify-face function
+
+```powershell
+npx supabase functions deploy verify-face
+```
+
+### 4. Verify
+
+Users must have at least one profile photo. The app calls the `verify-face` function with a base64 selfie; the function fetches their primary profile photo from storage and calls Rekognition `CompareFaces`. If similarity ≥ 85%, `profiles.face_verified` and `face_verified_at` are updated.
 
 ## Troubleshooting
 

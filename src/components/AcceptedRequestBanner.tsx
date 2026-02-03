@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Phone } from "lucide-react";
+import { Phone, X } from "lucide-react";
 
 interface AcceptedRequestBannerProps {
   accepterName: string;
@@ -9,6 +10,7 @@ interface AcceptedRequestBannerProps {
   requestId: string;
   queueType: string;
   onJoinCall: (requestId: string) => Promise<boolean>;
+  onDecline?: (requestId: string) => Promise<void>;
   loading?: boolean;
 }
 
@@ -18,9 +20,11 @@ export function AcceptedRequestBanner({
   requestId,
   queueType,
   onJoinCall,
+  onDecline,
   loading = false,
 }: AcceptedRequestBannerProps) {
   const navigate = useNavigate();
+  const [declining, setDeclining] = useState(false);
 
   const handleJoinCall = async () => {
     const success = await onJoinCall(requestId);
@@ -29,10 +33,31 @@ export function AcceptedRequestBanner({
     }
   };
 
+  const handleDecline = async () => {
+    if (!onDecline) return;
+    setDeclining(true);
+    try {
+      await onDecline(requestId);
+    } finally {
+      setDeclining(false);
+    }
+  };
+
+  const busy = loading || declining;
+
   return (
     <div className="absolute top-0 left-0 right-0 z-50 animate-fade-in">
-      <div className="mx-4 mt-2 bg-zinc-600 text-zinc-100 rounded-lg shadow-lg p-3 flex flex-col gap-3">
-        <div className="flex items-center gap-3">
+      <div className="relative mx-4 mt-2 bg-zinc-600 text-zinc-100 rounded-lg shadow-lg p-3 flex flex-col gap-3">
+        <button
+          type="button"
+          onClick={handleDecline}
+          disabled={busy}
+          className="absolute top-2 right-2 p-1.5 rounded-full bg-zinc-400 text-zinc-700 hover:bg-zinc-300 hover:text-zinc-900 transition-colors disabled:opacity-50 shadow-sm"
+          aria-label="Decline call"
+        >
+          <X className="w-4 h-4" />
+        </button>
+        <div className="flex items-center gap-3 pr-8">
           <Avatar className="h-12 w-12 rounded-full border-2 border-zinc-500/50 flex-shrink-0">
             <AvatarImage src={accepterPhotoUrl ?? undefined} alt={accepterName} />
             <AvatarFallback className="bg-zinc-500 text-zinc-100 text-sm font-medium">
@@ -46,7 +71,7 @@ export function AcceptedRequestBanner({
         <Button
           size="sm"
           onClick={handleJoinCall}
-          disabled={loading}
+          disabled={busy}
           className="w-full gap-2 bg-green-600 hover:bg-green-700 text-white border-0"
         >
           <Phone className="w-4 h-4" />

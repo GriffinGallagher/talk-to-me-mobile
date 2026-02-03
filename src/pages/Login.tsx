@@ -202,19 +202,22 @@ const Login = () => {
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col justify-center max-w-md mx-auto w-full">
-        {/* Header */}
-        <div className="text-center mb-8 animate-fade-in">
-          <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Phone className="w-8 h-8 text-primary" />
+        {/* Header: TLKD in line with title */}
+        <div className="flex items-center gap-4 mb-8 animate-fade-in">
+          <span className="app-name flex-shrink-0">TLKD</span>
+          <div className="flex-1 flex flex-col items-center text-center min-w-0">
+            <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Phone className="w-8 h-8 text-primary" />
+            </div>
+            <h1 className="text-3xl font-bold font-display text-foreground mb-2">
+              {step === "phone" ? "Welcome Back" : "Enter Code"}
+            </h1>
+            <p className="text-muted-foreground">
+              {step === "phone" 
+                ? "Log in with your phone number" 
+                : "Enter the 6-digit code we sent you"}
+            </p>
           </div>
-          <h1 className="text-3xl font-bold font-display text-foreground mb-2">
-            {step === "phone" ? "Welcome Back" : "Enter Code"}
-          </h1>
-          <p className="text-muted-foreground">
-            {step === "phone" 
-              ? "Log in with your phone number" 
-              : "Enter the 6-digit code we sent you"}
-          </p>
         </div>
 
         {/* Dev: phone + password login (no OTP) */}
@@ -345,7 +348,7 @@ const Login = () => {
           </button>
         </p>
 
-        {/* Terms Link */}
+        {/* Legal Links */}
         <p className="text-center mt-3 text-xs text-muted-foreground">
           <button
             type="button"
@@ -353,6 +356,14 @@ const Login = () => {
             className="text-primary/80 hover:underline"
           >
             Terms of Service
+          </button>
+          {" · "}
+          <button
+            type="button"
+            onClick={() => navigate("/privacy")}
+            className="text-primary/80 hover:underline"
+          >
+            Privacy Policy
           </button>
         </p>
       </div>

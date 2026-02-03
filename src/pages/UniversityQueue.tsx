@@ -26,6 +26,7 @@ interface Profile {
   university_id: string | null;
   age_preference_min: number | null;
   age_preference_max: number | null;
+  face_verified?: boolean;
 }
 
 interface University {
@@ -43,6 +44,7 @@ interface OnlineUser {
   gender: string | null;
   city: string;
   state: string;
+  face_verified?: boolean;
 }
 
 const UniversityQueue = () => {
@@ -129,6 +131,7 @@ const UniversityQueue = () => {
     acceptRequest,
     ignoreRequest,
     joinAcceptedCall,
+    cancelRequestById,
     cancelOutgoingRequestsOnLeave,
   } = useCallRequests(profile?.user_id || null, {
     queueType: "university",
@@ -157,7 +160,7 @@ const UniversityQueue = () => {
       try {
         const { data: profileData, error } = await supabase
           .from("profiles")
-          .select("id, user_id, first_name, age, gender, city, state, university_id, age_preference_min, age_preference_max")
+          .select("id, user_id, first_name, age, gender, city, state, university_id, age_preference_min, age_preference_max, face_verified")
           .eq("user_id", user.id)
           .maybeSingle();
 
@@ -208,8 +211,9 @@ const UniversityQueue = () => {
       gender: profile.gender,
       city: profile.city || "Unknown",
       state: profile.state || "US",
+      face_verified: profile.face_verified,
     });
-  }, [isInQueue, isOnline, profile?.id, profile?.user_id, profile?.first_name, profile?.age, profile?.gender, profile?.city, profile?.state, profile?.university_id, trackPresence]);
+  }, [isInQueue, isOnline, profile?.id, profile?.user_id, profile?.first_name, profile?.age, profile?.gender, profile?.city, profile?.state, profile?.university_id, profile?.face_verified, trackPresence]);
 
   useEffect(() => {
     if (profile?.university_id && !showUniversityEdit) {
@@ -303,8 +307,10 @@ const UniversityQueue = () => {
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
+        {/* Header: TLKD in line with title */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
+            <span className="app-name flex-shrink-0">TLKD</span>
             <Button
               variant="ghost"
               size="icon"
@@ -378,6 +384,13 @@ const UniversityQueue = () => {
                       requestId={acceptedOutgoingRequest.id}
                       queueType="university"
                       onJoinCall={joinAcceptedCall}
+                      onDecline={async (id) => {
+                        await cancelRequestById(id);
+                        toast({
+                          title: "Call declined",
+                          description: "The other person has been returned to the queue.",
+                        });
+                      }}
                       loading={requestLoading}
                     />
                   )}

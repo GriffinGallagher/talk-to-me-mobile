@@ -9,8 +9,9 @@ const TermsOfService = () => {
   return (
     <div className="screen-container">
       <div className="flex flex-col max-w-2xl mx-auto w-full h-full">
-        {/* Header */}
+        {/* Header: TLKD in line with title */}
         <div className="flex items-center gap-4 mb-4 flex-shrink-0">
+          <span className="app-name flex-shrink-0">TLKD</span>
           <Button
             variant="ghost"
             size="icon"
@@ -35,7 +36,7 @@ const TermsOfService = () => {
                 1. Acceptance of Terms
               </h2>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                By creating an account or using Talk To Me ("the Service," "we," "us," or "our"), you agree to be bound by these Terms of Service. If you do not agree to these terms, do not use the Service.
+                By creating an account or using <span className="app-name">TLKD</span> ("the Service," "we," "us," or "our"), you agree to be bound by these Terms of Service. If you do not agree to these terms, do not use the Service.
               </p>
             </section>
 
@@ -44,7 +45,7 @@ const TermsOfService = () => {
                 2. Eligibility
               </h2>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                You must be at least 18 years old to use Talk To Me. By using the Service, you represent and warrant that you meet this age requirement and have the legal capacity to enter into a binding agreement.
+                You must be at least 18 years old to use <span className="app-name">TLKD</span>. By using the Service, you represent and warrant that you meet this age requirement and have the legal capacity to enter into a binding agreement.
               </p>
             </section>
 
@@ -54,7 +55,7 @@ const TermsOfService = () => {
                 3. Prohibited Content and Conduct
               </h2>
               <p className="text-muted-foreground text-sm leading-relaxed mb-3">
-                The following are strictly prohibited on Talk To Me. Violations will result in immediate suspension or permanent ban of your account.
+                The following are strictly prohibited on <span className="app-name">TLKD</span>. Violations will result in immediate suspension or permanent ban of your account.
               </p>
               <ul className="list-disc pl-6 space-y-2 text-sm text-muted-foreground">
                 <li>
@@ -79,14 +80,16 @@ const TermsOfService = () => {
                 4. Account Suspension and Termination
               </h2>
               <p className="text-muted-foreground text-sm leading-relaxed mb-3">
-                <strong className="text-foreground">We may suspend or permanently ban any account at any time, for any reason, or for no reason.</strong> You have no right to continued access to the Service. By using Talk To Me, you acknowledge and agree that:
+                <strong className="text-foreground">We may suspend or permanently ban any account at any time, for any reason, or for no reason.</strong> You have no right to continued access to the Service. By using <span className="app-name">TLKD</span>, you acknowledge and agree that:
               </p>
               <ul className="list-disc pl-6 space-y-2 text-sm text-muted-foreground">
                 <li>We retain sole and absolute discretion to terminate, suspend, or restrict your access to the Service.</li>
                 <li>We are not required to provide a reason for any suspension or termination.</li>
                 <li>We are not required to provide notice before suspending or terminating your account.</li>
-                <li>You will have no recourse, appeal, or remedy against any decision we make regarding your account.</li>
                 <li>Prohibited conduct (including nudity and profanity) will result in ban. Other violations or conduct we deem inappropriate may also result in ban.</li>
+                <li>
+                  <strong className="text-foreground">Appeals:</strong> If you believe your account was suspended or banned in error, you may submit an appeal by emailing <strong className="text-foreground">support@tlkd.com</strong>. We will review appeals at our sole discretion and are not obligated to reinstate any account.
+                </li>
               </ul>
               <p className="text-muted-foreground text-sm leading-relaxed mt-3">
                 You may also delete your account at any time through the Settings. We may retain certain information as required by law or for legitimate business purposes.
@@ -143,7 +146,7 @@ const TermsOfService = () => {
                 10. Contact
               </h2>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                For questions about these Terms of Service, contact us through the app or at the contact information provided in the Service.
+                For questions about these Terms of Service, contact us at <strong className="text-foreground">support@tlkd.com</strong>.
               </p>
             </section>
           </div>

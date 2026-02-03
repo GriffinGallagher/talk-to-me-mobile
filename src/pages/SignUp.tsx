@@ -111,14 +111,17 @@ const SignUp = () => {
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col justify-center max-w-md mx-auto w-full">
-        {/* Header */}
-        <div className="text-center mb-8 animate-fade-in">
-          <h1 className="text-3xl font-bold font-display text-foreground mb-2">
-            Join Talk To Me
-          </h1>
-          <p className="text-muted-foreground">
-            Connect with people through quick video calls
-          </p>
+        {/* Header: TLKD in line with title */}
+        <div className="flex items-center gap-4 mb-8 animate-fade-in">
+          <span className="app-name flex-shrink-0">TLKD</span>
+          <div className="flex-1 flex flex-col items-center text-center min-w-0">
+            <h1 className="text-3xl font-bold font-display text-foreground mb-2">
+              Join <span className="app-name">TLKD</span>
+            </h1>
+            <p className="text-muted-foreground">
+              Connect with people through quick video calls
+            </p>
+          </div>
         </div>
 
         {/* Form */}
@@ -215,6 +218,14 @@ const SignUp = () => {
               className="text-primary font-medium hover:underline"
             >
               Terms of Service
+            </button>
+            {" "}and{" "}
+            <button
+              type="button"
+              onClick={() => navigate("/privacy")}
+              className="text-primary font-medium hover:underline"
+            >
+              Privacy Policy
             </button>
             .
           </p>

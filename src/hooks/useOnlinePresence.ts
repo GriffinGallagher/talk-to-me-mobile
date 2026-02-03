@@ -11,6 +11,7 @@ interface OnlineUser {
   city: string;
   state: string;
   online_at: string;
+  face_verified?: boolean;
 }
 
 export function useOnlinePresence(city: string | null, state: string | null, userId: string | null) {

@@ -23,6 +23,7 @@ interface Profile {
   state: string | null;
   age_preference_min: number | null;
   age_preference_max: number | null;
+  face_verified?: boolean;
 }
 
 interface OnlineUser {
@@ -33,9 +34,10 @@ interface OnlineUser {
   gender: string | null;
   city: string;
   state: string;
+  face_verified?: boolean;
 }
 
-const NationalQueue = () => {
+export default function NationalQueue() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -110,6 +112,7 @@ const NationalQueue = () => {
     acceptRequest, 
     ignoreRequest,
     joinAcceptedCall,
+    cancelRequestById,
     cancelOutgoingRequestsOnLeave,
   } = useCallRequests(profile?.user_id || null, {
     queueType: "national",
@@ -146,7 +149,7 @@ const NationalQueue = () => {
       try {
         const { data, error } = await supabase
           .from("profiles")
-          .select("id, user_id, first_name, age, gender, city, state, age_preference_min, age_preference_max")
+          .select("id, user_id, first_name, age, gender, city, state, age_preference_min, age_preference_max, face_verified")
           .eq("user_id", user.id)
           .maybeSingle();
 
@@ -205,6 +208,7 @@ const NationalQueue = () => {
             gender: profile.gender,
             city: profile.city || "Unknown",
             state: profile.state || "US",
+            face_verified: profile.face_verified,
           });
           setIsInQueue(true);
           setChannel(newChannel);
@@ -253,8 +257,9 @@ const NationalQueue = () => {
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
-        {/* Header */}
+        {/* Header: TLKD in line with title */}
         <div className="flex items-center gap-4 mb-6">
+          <span className="app-name flex-shrink-0">TLKD</span>
           <Button
             variant="ghost"
             size="icon"
@@ -290,6 +295,13 @@ const NationalQueue = () => {
                     requestId={acceptedOutgoingRequest.id}
                     queueType="national"
                     onJoinCall={joinAcceptedCall}
+                    onDecline={async (id) => {
+                      await cancelRequestById(id);
+                      toast({
+                        title: "Call declined",
+                        description: "The other person has been returned to the queue.",
+                      });
+                    }}
                     loading={requestLoading}
                   />
                 )}
@@ -361,6 +373,4 @@ const NationalQueue = () => {
       </div>
     </div>
   );
-};
-
-export default NationalQueue;
+}

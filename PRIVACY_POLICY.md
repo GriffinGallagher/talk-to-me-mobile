@@ -2,7 +2,7 @@
 
 **Last updated:** February 1, 2025
 
-**Talk to me** (“we,” “our,” or “the app”) is a video dating app. This Privacy Policy explains how we collect, use, disclose, and protect your information when you use our service. By using Talk to me, you agree to this policy.
+**TLKD** ("we," "our," or "the app") is a video dating app. This Privacy Policy explains how we collect, use, disclose, and protect your information when you use our service. By using TLKD, you agree to this policy.
 
 ---
 
@@ -109,7 +109,7 @@ We use technical and organizational measures (including encryption, access contr
 
 ## 8. Children
 
-Talk to me is not intended for anyone under 18. We do not knowingly collect personal information from anyone under 18. If you believe we have collected information from a minor, please contact us and we will delete it.
+TLKD is not intended for anyone under 18. We do not knowingly collect personal information from anyone under 18. If you believe we have collected information from a minor, please contact us and we will delete it.
 
 ---
 
@@ -121,7 +121,7 @@ Our service and service providers may operate in countries other than yours. Whe
 
 ## 10. Changes to This Policy
 
-We may update this Privacy Policy from time to time. We will post the updated policy in the app or on our website and update the “Last updated” date. If changes are significant, we may notify you by email or through the app. Continued use of Talk to me after changes constitutes acceptance of the updated policy.
+We may update this Privacy Policy from time to time. We will post the updated policy in the app or on our website and update the “Last updated” date. If changes are significant, we may notify you by email or through the app. Continued use of TLKD after changes constitutes acceptance of the updated policy.
 
 ---
 
@@ -129,7 +129,7 @@ We may update this Privacy Policy from time to time. We will post the updated po
 
 For privacy questions, requests, or complaints:
 
-- **Email:** [INSERT YOUR PRIVACY/CONTACT EMAIL]
+- **Email:** support@tlkd.com
 - **Address:** [INSERT YOUR BUSINESS/OPERATOR ADDRESS]
 
 If you are in the EEA/UK, you may also have the right to contact your local data protection authority.

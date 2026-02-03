@@ -61,6 +61,34 @@ If you haven’t linked the project yet, run `npx supabase link` (or `supabase l
 
 Remove this variable (or set it to `false`) before production.
 
+### Demo for friends (share local dev over the internet)
+
+Your app runs on **port 8080** locally. To let friends on a different WiFi (or network) open it and get on a call with you, expose that port with a tunnel. Two options:
+
+**Option A: ngrok (recommended – stable, HTTPS)**
+
+1. Sign up at [ngrok.com](https://ngrok.com) and get your authtoken.
+2. Install ngrok (e.g. `winget install ngrok.ngrok` on Windows, or download from ngrok.com).
+3. Configure once: `ngrok config add-authtoken YOUR_TOKEN`.
+4. With `npm run dev` already running, in a second terminal run:
+   ```sh
+   ngrok http 8080
+   ```
+5. Copy the **HTTPS** URL ngrok shows (e.g. `https://abc123.ngrok-free.app`) and share it with friends. They open that URL in a browser; you stay on `http://localhost:8080` (or the same ngrok URL). Video calls (Daily) work across different networks.
+
+**Option B: localtunnel (no signup)**
+
+With `npm run dev` running, in another terminal:
+
+```sh
+npx localtunnel --port 8080
+```
+
+Use the URL it prints (e.g. `https://something.loca.lt`). If the page asks for your IP, enter it and continue. Simpler but can be less stable than ngrok.
+
+**Supabase Auth (if needed)**  
+If you use Supabase redirect URLs (e.g. email magic links), add your tunnel URL in the [Supabase Dashboard](https://supabase.com/dashboard) → your project → **Authentication** → **URL Configuration** → **Redirect URLs** (e.g. `https://abc123.ngrok-free.app/**`). Phone + password login usually works without this.
+
 ### Video calls (Daily.co)
 
 Local queue and national queue use [Daily.co](https://daily.co) for 1:1 video. The `create-daily-room` edge function needs a **Daily API key**.

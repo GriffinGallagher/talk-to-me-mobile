@@ -286,8 +286,9 @@ const ViewLikes = () => {
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
-        {/* Header */}
+        {/* Header: TLKD in line with title */}
         <div className="flex items-center gap-4 mb-6">
+          <span className="app-name flex-shrink-0">TLKD</span>
           <Button
             variant="ghost"
             size="icon"

@@ -2,9 +2,20 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Talk To Me - Mobile-first video calling app design system */
+/* TLKD - Mobile-first video calling app design system */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+/* App name branding: bolder, rounder, lighter blue, in a bubble */
+.app-name {
+  display: inline-block;
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 800;
+  color: #4a8bc2;
+  background: rgba(74, 139, 194, 0.15);
+  padding: 0.2em 0.5em;
+  border-radius: 9999px;
+  border: 1px solid rgba(74, 139, 194, 0.35);
+  box-shadow: 0 1px 2px rgba(74, 139, 194, 0.1);
+}
 
 @layer base {
   :root {
@@ -106,11 +117,11 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Inter', sans-serif;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 }
 

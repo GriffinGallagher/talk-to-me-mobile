@@ -29,6 +29,7 @@ interface OnlineUser {
   gender: string | null;
   city: string;
   state: string;
+  face_verified?: boolean;
 }
 
 interface ProfileBrowserProps {
@@ -152,6 +153,7 @@ export function ProfileBrowser({
           gender={currentUser.gender ?? null}
           city={typeof currentUser.city === "string" ? currentUser.city : ""}
           state={typeof currentUser.state === "string" ? currentUser.state : ""}
+          faceVerified={currentUser.face_verified === true}
         />
         
         {/* Block/Report dropdown menu - positioned top left */}

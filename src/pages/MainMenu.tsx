@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useCallRequests } from "@/hooks/useCallRequests";
 import { useLikesCount } from "@/hooks/useLikesCount";
+import { useMediaPermissions } from "@/hooks/useMediaPermissions";
 import { supabase } from "@/integrations/supabase/client";
 import { AcceptedRequestBanner } from "@/components/AcceptedRequestBanner";
 import { LocationSelector } from "@/components/LocationSelector";
@@ -44,16 +45,39 @@ const MainMenu = () => {
   const [universitySheetOpen, setUniversitySheetOpen] = useState(false);
   const [isSavingUniversity, setIsSavingUniversity] = useState(false);
 
-  const { acceptedOutgoingRequest: acceptedLocal, joinAcceptedCall: joinLocal, loading: requestLoadingLocal } =
+  const { acceptedOutgoingRequest: acceptedLocal, joinAcceptedCall: joinLocal, cancelRequestById: cancelRequestByIdLocal, loading: requestLoadingLocal } =
     useCallRequests(user?.id || null, { queueType: "local", city: profile?.city, state: profile?.state });
-  const { acceptedOutgoingRequest: acceptedUniversity, joinAcceptedCall: joinUniversity, loading: requestLoadingUniversity } =
+  const { acceptedOutgoingRequest: acceptedUniversity, joinAcceptedCall: joinUniversity, cancelRequestById: cancelRequestByIdUniversity, loading: requestLoadingUniversity } =
     useCallRequests(user?.id || null, { queueType: "university", universityId: profile?.university_id ?? null });
 
   const acceptedOutgoingRequest = acceptedLocal ?? acceptedUniversity ?? null;
   const joinAcceptedCall = acceptedLocal ? joinLocal : joinUniversity;
+  const cancelRequestById = acceptedLocal ? cancelRequestByIdLocal : cancelRequestByIdUniversity;
   const requestLoading = requestLoadingLocal || requestLoadingUniversity;
 
   const likesCount = useLikesCount(user?.id ?? null);
+  const { request: requestMediaPermissions } = useMediaPermissions();
+
+  // Request camera and microphone when user lands on main menu (after signup or login).
+  // If already granted, resolves without a prompt; otherwise the browser asks.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    requestMediaPermissions().then((result) => {
+      if (cancelled) return;
+      if (!result.granted && result.error) {
+        toast({
+          title: "Camera & microphone",
+          description:
+            "Allow access in your browser settings to make video calls.",
+          variant: "destructive",
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]); // Only run when user is set (e.g. after login or first load after signup)
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -257,6 +281,13 @@ const MainMenu = () => {
             requestId={acceptedOutgoingRequest.id}
             queueType={acceptedOutgoingRequest.queue_type as "local" | "national" | "university"}
             onJoinCall={joinAcceptedCall}
+            onDecline={async (id) => {
+              await cancelRequestById(id);
+              toast({
+                title: "Call declined",
+                description: "The other person has been returned to the queue.",
+              });
+            }}
             loading={requestLoading}
           />
         )}
@@ -264,7 +295,7 @@ const MainMenu = () => {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold font-display text-foreground">
-              Talk To Me
+              <span className="app-name">TLKD</span>
             </h1>
             <p className="text-sm text-muted-foreground">
               Hey, {profile?.first_name}!
