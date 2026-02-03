@@ -168,7 +168,7 @@ Sign-in and sign-up use Supabase **Edge Functions** (e.g. `check-phone-exists`, 
 
 ## Face Verification (AWS Rekognition)
 
-Face verification compares a live selfie to the user's profile photo using AWS Rekognition.
+Face verification compares a live selfie to the user's profile photo using AWS Rekognition. The `verify-face` Edge Function uses the Rekognition API; if `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are **not** set in Supabase, the function returns 503 ("Face verification is not configured")—so you can develop the UI without real verification. To **enable real verification**, follow the steps below.
 
 ### 1. Create IAM user and credentials (AWS Console)
 
@@ -176,10 +176,10 @@ Face verification compares a live selfie to the user's profile photo using AWS R
 2. User name: e.g. `supabase-rekognition`. **Access key - Programmatic access**.
 3. **Attach policies directly** → **Create policy** (opens new tab):
    - Service: **Rekognition**
-   - Actions: **CompareFaces** (under Read).
+   - Actions: **DetectFaces** and **CompareFaces** (both under Read). The function uses DetectFaces to give clear errors when no face is found in the profile photo or selfie, and CompareFaces to verify the match.
    - Resources: **All resources** (or restrict to your account/region if you prefer).
-   - Policy name: e.g. `RekognitionCompareFacesOnly`, then **Create policy**.
-4. Back on the user tab, refresh and attach `RekognitionCompareFacesOnly`.
+   - Policy name: e.g. `RekognitionFaceVerification`, then **Create policy**.
+4. Back on the user tab, refresh and attach `RekognitionFaceVerification`.
 5. Create user, then **Create access key** (or use an existing key). Copy **Access key ID** and **Secret access key**; you won’t see the secret again.
 
 ### 2. Set Supabase Edge Function secrets
@@ -208,7 +208,7 @@ npx supabase functions deploy verify-face
 
 ### 4. Verify
 
-Users must have at least one profile photo. The app calls the `verify-face` function with a base64 selfie; the function fetches their primary profile photo from storage and calls Rekognition `CompareFaces`. If similarity ≥ 85%, `profiles.face_verified` and `face_verified_at` are updated.
+Users must have at least one profile photo. The app calls the `verify-face` function with a base64 selfie; the function fetches their primary profile photo from Supabase storage and uses Rekognition **DetectFaces** (to ensure both images contain a face) and **CompareFaces**. If similarity ≥ 85%, `profiles.face_verified` and `face_verified_at` are updated. After setting the AWS secrets and redeploying `verify-face`, run through Face Verification in the app (Settings → Face verification) to confirm it works.
 
 ## Troubleshooting
 
@@ -218,6 +218,7 @@ If you encounter issues:
 2. **"Project not found"**: Make sure you're logged in with the correct account that owns the project
 3. **"Access denied"**: Verify your access token has the correct permissions
 4. **Type generation fails**: Make sure you've linked the project first (`npx supabase link`)
+5. **"Face verification is not configured"** (503 from verify-face): Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in Supabase Edge Function secrets (see **Face Verification (AWS Rekognition)** above), then redeploy: `npx supabase functions deploy verify-face`
 
 ## Next Steps
 

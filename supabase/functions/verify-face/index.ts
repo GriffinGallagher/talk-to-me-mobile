@@ -66,6 +66,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const userId = userData.user.id;
+    console.log("verify-face: auth ok, userId:", userId.slice(0, 8) + "...");
 
     const body = await req.json() as { imageBase64?: string };
     const imageBase64 = body?.imageBase64;
@@ -85,11 +86,13 @@ const handler = async (req: Request): Promise<Response> => {
       .limit(1);
 
     if (photosError || !photos?.length) {
+      console.log("verify-face: no profile photos");
       return new Response(
         JSON.stringify({ error: "No profile photo found. Upload a profile photo first." }),
         { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
+    console.log("verify-face: photos fetched, downloading profile photo");
 
     const { data: profilePhotoBlob, error: downloadError } = await supabase.storage
       .from("profile-photos")
@@ -103,8 +106,10 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
+    console.log("verify-face: converting images to bytes");
     const profilePhotoBytes = new Uint8Array(await profilePhotoBlob.arrayBuffer());
     const selfieBytes = base64ToUint8Array(imageBase64);
+    console.log("verify-face: bytes ready, calling Rekognition DetectFaces");
 
     const rekognition = new RekognitionClient({
       region: awsRegion,
@@ -135,6 +140,7 @@ const handler = async (req: Request): Promise<Response> => {
     } catch (e) {
       console.error("DetectFaces (selfie) error:", e);
     }
+    console.log("verify-face: DetectFaces done, profileHasFace:", profilePhotoHasFace, "selfieHasFace:", selfieHasFace);
 
     if (!profilePhotoHasFace || !selfieHasFace) {
       const parts: string[] = [];
@@ -167,6 +173,7 @@ const handler = async (req: Request): Promise<Response> => {
       SimilarityThreshold: SIMILARITY_THRESHOLD,
     });
 
+    console.log("verify-face: calling CompareFaces");
     let compareResult;
     try {
       compareResult = await rekognition.send(command);
@@ -203,6 +210,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     const faceMatches = compareResult.FaceMatches ?? [];
     const verified = faceMatches.length > 0 && (faceMatches[0].Similarity ?? 0) >= SIMILARITY_THRESHOLD;
+    console.log("verify-face: CompareFaces done, verified:", verified);
 
     if (verified) {
       const { error: updateError } = await supabase
@@ -220,6 +228,7 @@ const handler = async (req: Request): Promise<Response> => {
           { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
         );
       }
+      console.log("verify-face: profile updated, returning 200");
     }
 
     return new Response(

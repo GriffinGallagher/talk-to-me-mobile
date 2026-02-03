@@ -119,16 +119,23 @@ export function FaceVerification({ open, onOpenChange, onSuccess }: FaceVerifica
     if (!video || !canvas || !video.videoWidth) return;
 
     setStatus("capturing");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // Resize to max 480px on longest side to keep payload small and avoid Edge Function CPU/time limits
+    const maxSize = 480;
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    const scale = Math.min(maxSize / w, maxSize / h, 1);
+    const cw = Math.round(w * scale);
+    const ch = Math.round(h * scale);
+    canvas.width = cw;
+    canvas.height = ch;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       setStatus("error");
       setErrorMessage("Could not get canvas context.");
       return;
     }
-    ctx.drawImage(video, 0, 0);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    ctx.drawImage(video, 0, 0, w, h, 0, 0, cw, ch);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
 
     setStatus("verifying");
@@ -146,14 +153,21 @@ export function FaceVerification({ open, onOpenChange, onSuccess }: FaceVerifica
 
       if (response.error) {
         let message = response.error.message || "Verification request failed.";
+        let statusCode: number | undefined;
         if (response.error instanceof FunctionsHttpError && response.error.context) {
+          const ctx = response.error.context as Response;
+          statusCode = ctx.status;
           try {
-            const body = await response.error.context.json() as { error?: string } | null;
+            const body = await ctx.json() as { error?: string } | null;
             if (body?.error && typeof body.error === "string") {
               message = body.error;
+            } else if (statusCode !== undefined) {
+              message = `${message} (${statusCode})`;
             }
           } catch {
-            // keep message from response.error.message
+            if (statusCode !== undefined) {
+              message = `${message} (${statusCode})`;
+            }
           }
         }
         throw new Error(message);

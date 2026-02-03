@@ -201,24 +201,28 @@ const Login = () => {
 
   return (
     <div className="screen-container">
-      <div className="flex-1 flex flex-col justify-center max-w-md mx-auto w-full">
-        {/* Header: TLKD in line with title */}
-        <div className="flex items-center gap-4 mb-8 animate-fade-in">
-          <span className="app-name flex-shrink-0">TLKD</span>
-          <div className="flex-1 flex flex-col items-center text-center min-w-0">
+      <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
+        {/* Logo at top of page */}
+        <div className="pt-6 pb-2 animate-fade-in">
+          <h1 className="text-2xl font-bold font-display text-foreground">
+            <span className="app-name">TLKD</span>
+          </h1>
+        </div>
+        {/* Title and form */}
+        <div className="flex-1 flex flex-col justify-center">
+          <div className="flex flex-col items-center text-center mb-8 animate-fade-in">
             <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
               <Phone className="w-8 h-8 text-primary" />
             </div>
-            <h1 className="text-3xl font-bold font-display text-foreground mb-2">
+            <h2 className="text-3xl font-bold font-display text-foreground mb-2">
               {step === "phone" ? "Welcome Back" : "Enter Code"}
-            </h1>
+            </h2>
             <p className="text-muted-foreground">
-              {step === "phone" 
-                ? "Log in with your phone number" 
+              {step === "phone"
+                ? "Log in with your phone number"
                 : "Enter the 6-digit code we sent you"}
             </p>
           </div>
-        </div>
 
         {/* Dev: phone + password login (no OTP) */}
         {skipVerification && (
@@ -366,6 +370,7 @@ const Login = () => {
             Privacy Policy
           </button>
         </p>
+        </div>
       </div>
     </div>
   );

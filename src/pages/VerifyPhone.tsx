@@ -336,27 +336,24 @@ const VerifyPhone = () => {
           Back
         </button>
 
-        {/* Header: TLKD in line with title */}
-        <div className="flex items-center gap-4 mb-8 animate-fade-in pl-12">
-          <span className="app-name flex-shrink-0">TLKD</span>
-          <div className="flex-1 flex flex-col items-center text-center min-w-0 pr-12">
-            <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Phone className="w-8 h-8 text-primary" />
-            </div>
-            <h1 className="text-3xl font-bold font-display text-foreground mb-2">
-              {signupData?.skipVerification ? "Create account (dev)" : "Verify Your Phone"}
-            </h1>
-            <p className="text-muted-foreground">
-              {signupData?.skipVerification ? (
-                <>Phone: <span className="text-foreground font-medium">{maskedPhone}</span></>
-              ) : (
-                <>
-                  Enter the 6-digit code sent to<br />
-                  <span className="text-foreground font-medium">{maskedPhone}</span>
-                </>
-              )}
-            </p>
+        {/* Header */}
+        <div className="flex flex-col items-center text-center mb-8 animate-fade-in px-4">
+          <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Phone className="w-8 h-8 text-primary" />
           </div>
+          <h1 className="text-3xl font-bold font-display text-foreground mb-2">
+            {signupData?.skipVerification ? "Create account (dev)" : "Verify Your Phone"}
+          </h1>
+          <p className="text-muted-foreground">
+            {signupData?.skipVerification ? (
+              <>Phone: <span className="text-foreground font-medium">{maskedPhone}</span></>
+            ) : (
+              <>
+                Enter the 6-digit code sent to<br />
+                <span className="text-foreground font-medium">{maskedPhone}</span>
+              </>
+            )}
+          </p>
         </div>
 
         {signupData?.skipVerification ? (

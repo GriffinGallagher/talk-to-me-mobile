@@ -232,20 +232,17 @@ const ProfileSetup = () => {
   return (
     <div className="screen-container">
       <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
-        {/* Header: TLKD in line with title */}
-        <div className="flex items-center gap-4 mb-6 animate-fade-in">
-          <span className="app-name flex-shrink-0">TLKD</span>
-          <div className="flex-1 flex flex-col items-center text-center min-w-0">
-            <div className="w-14 h-14 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-3">
-              <User className="w-7 h-7 text-primary" />
-            </div>
-            <h1 className="text-2xl font-bold font-display text-foreground mb-1">
-              Set Up Your Profile
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              Tell us about yourself
-            </p>
+        {/* Header */}
+        <div className="flex flex-col items-center text-center mb-6 animate-fade-in">
+          <div className="w-14 h-14 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-3">
+            <User className="w-7 h-7 text-primary" />
           </div>
+          <h1 className="text-2xl font-bold font-display text-foreground mb-1">
+            Set Up Your Profile
+          </h1>
+          <p className="text-muted-foreground text-sm">
+            Tell us about yourself
+          </p>
         </div>
 
         <div className="space-y-6 animate-slide-up">

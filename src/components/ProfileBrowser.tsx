@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ProfileCard } from "./ProfileCard";
 import { ChevronLeft, ChevronRight, Users, Phone, Flag, Ban } from "lucide-react";
@@ -29,7 +29,6 @@ interface OnlineUser {
   gender: string | null;
   city: string;
   state: string;
-  face_verified?: boolean;
 }
 
 interface ProfileBrowserProps {
@@ -39,7 +38,7 @@ interface ProfileBrowserProps {
   currentUserId: string | null;
   onSendRequest: (toUserId: string) => Promise<boolean>;
   loading?: boolean;
-  queueType?: "local" | "national" | "university";
+  queueType?: "local" | "national";
   onUserBlocked?: (blockedUserId: string) => void;
 }
 
@@ -56,13 +55,7 @@ export function ProfileBrowser({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showBlockDialog, setShowBlockDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
-
-  // Keep currentIndex in bounds when list shrinks or re-sorts (e.g. after age filter/sort update)
-  useEffect(() => {
-    if (users.length === 0) return;
-    const maxIndex = users.length - 1;
-    setCurrentIndex((prev) => (prev > maxIndex ? maxIndex : prev));
-  }, [users.length]);
+  const navigate = useNavigate();
 
   const handleUserBlocked = (blockedUserId: string) => {
     onUserBlocked?.(blockedUserId);
@@ -87,26 +80,24 @@ export function ProfileBrowser({
 
   const handleSendRequest = async () => {
     if (!currentUserId || users.length === 0) return;
-    const safeIdx = Math.min(currentIndex, users.length - 1);
-    const targetUser = users[safeIdx];
-    if (!targetUser) return;
-    await onSendRequest(targetUser.user_id);
+    
+    const targetUser = users[currentIndex];
+    const success = await onSendRequest(targetUser.user_id);
+    if (success) {
+      navigate(`/waiting-room?queue=${queueType}`);
+    }
   };
 
   const handleBlock = async () => {
     if (users.length === 0) return;
-    const safeIdx = Math.min(currentIndex, users.length - 1);
-    const targetUser = users[safeIdx];
-    if (!targetUser) return;
+    const targetUser = users[currentIndex];
     await blockUser(targetUser.user_id);
     setShowBlockDialog(false);
   };
 
   const handleReport = async () => {
     if (users.length === 0) return;
-    const safeIdx = Math.min(currentIndex, users.length - 1);
-    const targetUser = users[safeIdx];
-    if (!targetUser) return;
+    const targetUser = users[currentIndex];
     await reportUser(targetUser.user_id, "Reported from queue profile");
     setShowReportDialog(false);
   };
@@ -117,43 +108,36 @@ export function ProfileBrowser({
         <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mb-4">
           <Users className="w-10 h-10 text-muted-foreground" />
         </div>
+        <h3 className="text-lg font-semibold text-foreground mb-2">
+          No one else is online
+        </h3>
         <p className="text-muted-foreground text-sm max-w-xs">
-          No one is online that fits your preferences. Wait for more people to join or{" "}
-          <Link
-            to="/settings"
-            className="text-orange-500 hover:text-orange-600 font-medium underline underline-offset-2 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 rounded"
-          >
-            Widen your preferences
-          </Link>
-          .
+          You're the first one here in {city}, {state}. Stay online and others will see you when they join!
         </p>
       </div>
     );
   }
 
-  // Clamp index so list re-sort/shrink never causes out-of-bounds access (avoids white screen crash)
-  const safeIndex = Math.min(currentIndex, users.length - 1);
-  const currentUser = users[safeIndex];
+  const currentUser = users[currentIndex];
 
   return (
     <div className="flex-1 flex flex-col">
       {/* Counter */}
       <div className="text-center mb-4">
         <span className="text-sm text-muted-foreground">
-          {safeIndex + 1} of {users.length} online in {city}, {state}
+          {currentIndex + 1} of {users.length} online in {city}, {state}
         </span>
       </div>
 
       {/* Profile Card with Block/Report overlay */}
       <div className="flex-1 relative">
         <ProfileCard
-          userId={currentUser.user_id ?? ""}
-          firstName={typeof currentUser.first_name === "string" ? currentUser.first_name : "Someone"}
-          age={typeof currentUser.age === "number" ? currentUser.age : 0}
-          gender={currentUser.gender ?? null}
-          city={typeof currentUser.city === "string" ? currentUser.city : ""}
-          state={typeof currentUser.state === "string" ? currentUser.state : ""}
-          faceVerified={currentUser.face_verified === true}
+          userId={currentUser.user_id}
+          firstName={currentUser.first_name}
+          age={currentUser.age}
+          gender={currentUser.gender}
+          city={currentUser.city}
+          state={currentUser.state}
         />
         
         {/* Block/Report dropdown menu - positioned top left */}
@@ -216,7 +200,7 @@ export function ProfileBrowser({
           {/* Position indicator - scales to any queue size */}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/80">
             <span className="text-sm font-medium text-foreground">
-              {safeIndex + 1} / {users.length}
+              {currentIndex + 1} / {users.length}
             </span>
           </div>
 

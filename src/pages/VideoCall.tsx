@@ -100,10 +100,10 @@ const VideoCall = () => {
     }
   }, [user, partnerId, videoCallId, hasLiked, toast]);
 
-  // Handle Report action
+  // Handle Report action – report, block, then end the call for both participants
   const handleReport = useCallback(async () => {
     if (!user || !partnerId || !videoCallId) return;
-    
+
     try {
       const { error } = await supabase.from("reports").insert({
         reporter_id: user.id,
@@ -111,20 +111,45 @@ const VideoCall = () => {
         video_call_id: videoCallId,
         reason: "Reported during video call",
       });
-      
+
       if (error) throw error;
-      
-      await supabase.from("blocks").insert({
+
+      const { error: blockError } = await supabase.from("blocks").insert({
         blocker_id: user.id,
         blocked_user_id: partnerId,
       });
-      
+
+      if (blockError) throw blockError;
+
       toast({
         title: "User Reported",
         description: "Thank you for your report. We'll review it.",
       });
-      
+
       setShowReportDialog(false);
+
+      // End the video call so both participants are disconnected
+      callEndedRef.current = true;
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+        timerIntervalRef.current = null;
+      }
+
+      await supabase
+        .from("video_calls")
+        .update({ status: "ended", ended_at: new Date().toISOString() })
+        .eq("id", videoCallId);
+
+      if (dailyRef.current) {
+        try {
+          await dailyRef.current.leave();
+          dailyRef.current.destroy();
+        } catch (e) {
+          console.error("Error leaving call:", e);
+        }
+      }
+
+      navigate(returnRoute);
     } catch (err) {
       console.error("Error reporting:", err);
       toast({
@@ -133,7 +158,7 @@ const VideoCall = () => {
         variant: "destructive",
       });
     }
-  }, [user, partnerId, videoCallId, toast]);
+  }, [user, partnerId, videoCallId, toast, navigate, returnRoute]);
 
   // End the call - update database
   const endCall = useCallback(async () => {
