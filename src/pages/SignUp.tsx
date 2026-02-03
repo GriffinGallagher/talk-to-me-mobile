@@ -60,7 +60,7 @@ const SignUp = () => {
       import.meta.env.VITE_SKIP_PHONE_VERIFICATION === "true";
 
     try {
-      // Store signup data in session storage for later use
+      // Store signup data in session storage for verify-phone page
       sessionStorage.setItem(
         "signupData",
         JSON.stringify({
@@ -75,7 +75,7 @@ const SignUp = () => {
       if (skipVerification) {
         toast({
           title: "Dev mode",
-          description: "Skipping phone verification.",
+          description: "Skipping phone verification (no SMS).",
         });
         navigate("/verify-phone");
         return;

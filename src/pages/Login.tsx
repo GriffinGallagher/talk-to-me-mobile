@@ -44,14 +44,12 @@ const Login = () => {
     setLoading(true);
 
     try {
-      // Check if user exists with this phone number
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("user_id")
-        .eq("phone_number", formattedPhone)
-        .single();
+      // Check if user exists with this phone number (RPC bypasses RLS so anonymous login can look up)
+      const { data: userId, error: lookupError } = await supabase.rpc("get_user_id_by_phone", {
+        phone_number: formattedPhone,
+      });
 
-      if (!profile) {
+      if (lookupError || userId == null) {
         toast({
           title: "Account not found",
           description: "No account exists with this phone number. Please sign up.",
@@ -149,14 +147,12 @@ const Login = () => {
         throw new Error("Invalid verification code");
       }
 
-      // Get user email from profile
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("user_id")
-        .eq("phone_number", storedPhone)
-        .single();
+      // Resolve user_id by phone (RPC bypasses RLS so anonymous user can proceed after OTP)
+      const { data: userId, error: lookupError } = await supabase.rpc("get_user_id_by_phone", {
+        phone_number: storedPhone,
+      });
 
-      if (!profile) {
+      if (lookupError || userId == null) {
         throw new Error("Account not found");
       }
 
@@ -224,14 +220,14 @@ const Login = () => {
             </p>
           </div>
 
-        {/* Dev: phone + password login (no OTP) */}
+        {/* Dev: phone + password login (no OTP) - avoids Twilio rate limits */}
         {skipVerification && (
           <form
             onSubmit={handleDevLogin}
             className="space-y-4 p-4 rounded-xl border border-dashed border-muted-foreground/40 mb-6 animate-slide-up"
           >
             <p className="text-sm font-medium text-muted-foreground">
-              Dev: skip verification
+              Dev: skip verification (no SMS)
             </p>
             <div className="space-y-2">
               <Label htmlFor="dev-phone">Phone</Label>

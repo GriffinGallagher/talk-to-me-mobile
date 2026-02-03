@@ -1,6 +1,7 @@
 /**
  * Dev-only: create auth user + profile via Admin API.
- * Bypasses the public signUp rate limit. Only use when VITE_SKIP_PHONE_VERIFICATION is true.
+ * Used when VITE_SKIP_PHONE_VERIFICATION=true to avoid Twilio rate limits (no SMS/OTP).
+ * Bypasses the public signUp rate limit. Returns session tokens so the client can setSession().
  */
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -18,6 +19,34 @@ interface DevCreateUserRequest {
   age: number;
 }
 
+async function getSessionAndUserId(
+  supabaseAdmin: ReturnType<typeof createClient>,
+  email: string
+): Promise<{ access_token: string; refresh_token: string; userId: string } | null> {
+  const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+    type: "recovery",
+    email,
+  });
+  if (linkError || !linkData?.properties?.hashed_token) return null;
+  const { data: verifyData, error: verifyError } = await supabaseAdmin.auth.verifyOtp({
+    token_hash: linkData.properties.hashed_token,
+    type: "recovery",
+  });
+  if (verifyError || !verifyData?.session?.user?.id) return null;
+  return {
+    access_token: verifyData.session.access_token,
+    refresh_token: verifyData.session.refresh_token,
+    userId: verifyData.session.user.id,
+  };
+}
+
+function jsonResponse(body: Record<string, unknown>, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...corsHeaders },
+  });
+}
+
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -28,42 +57,34 @@ const handler = async (req: Request): Promise<Response> => {
     try {
       body = await req.json();
     } catch {
-      return new Response(
-        JSON.stringify({ error: "Invalid JSON body" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
+      return jsonResponse({ error: "Invalid JSON body" }, 400);
     }
     const { phoneNumber, password, firstName, age } = body;
 
     const ageNum = age != null ? Number(age) : NaN;
     if (!phoneNumber || !String(password ?? "").trim() || !String(firstName ?? "").trim() || Number.isNaN(ageNum) || ageNum < 18 || ageNum > 100) {
-      return new Response(
-        JSON.stringify({ error: "phoneNumber, password, firstName (non-empty), and age (18–100) are required" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      return jsonResponse(
+        { error: "phoneNumber, password, firstName (non-empty), and age (18–100) are required" },
+        400
       );
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-
     if (!supabaseUrl || !serviceRoleKey) {
-      return new Response(
-        JSON.stringify({ error: "Server configuration error: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set for the Edge Function" }),
-        { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      return jsonResponse(
+        { error: "Server configuration error: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set for the Edge Function" },
+        500
       );
     }
 
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
+      auth: { autoRefreshToken: false, persistSession: false },
     });
 
     const digits = phoneNumber.replace(/\D/g, "");
     const pseudoEmail = `p${digits}@phone.talktome.app`;
 
-    // Create user via Admin API (not subject to public signup rate limit)
     const { data: userData, error: createError } =
       await supabaseAdmin.auth.admin.createUser({
         email: pseudoEmail,
@@ -76,13 +97,32 @@ const handler = async (req: Request): Promise<Response> => {
         createError.message.includes("already been registered") ||
         createError.message.includes("already exists")
       ) {
-        return new Response(
-          JSON.stringify({ code: "already_exists", error: createError.message }),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json", ...corsHeaders },
+        const session = await getSessionAndUserId(supabaseAdmin, pseudoEmail);
+        if (session) {
+          const { userId } = session;
+          const token = { access_token: session.access_token, refresh_token: session.refresh_token };
+          const { data: existingProfile } = await supabaseAdmin
+            .from("profiles")
+            .select("user_id")
+            .eq("user_id", userId)
+            .maybeSingle();
+          if (!existingProfile) {
+            const { error: profileInsertError } = await supabaseAdmin.from("profiles").insert({
+              user_id: userId,
+              first_name: String(firstName).trim(),
+              age: ageNum,
+              phone_number: phoneNumber,
+              phone_verified: true,
+              email_verified: true,
+            });
+            if (profileInsertError) {
+              console.error("dev-create-user: orphan profile insert failed", profileInsertError);
+              return jsonResponse({ code: "already_exists", error: profileInsertError.message }, 200);
+            }
           }
-        );
+          return jsonResponse({ code: "already_exists", token }, 200);
+        }
+        return jsonResponse({ code: "already_exists", error: createError.message }, 200);
       }
       throw createError;
     }
@@ -107,34 +147,26 @@ const handler = async (req: Request): Promise<Response> => {
         profileError.message.includes("duplicate") ||
         profileError.message.includes("unique")
       ) {
-        return new Response(
-          JSON.stringify({ code: "already_exists", error: profileError.message }),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json", ...corsHeaders },
-          }
-        );
+        const session = await getSessionAndUserId(supabaseAdmin, pseudoEmail);
+        if (session) {
+          const token = { access_token: session.access_token, refresh_token: session.refresh_token };
+          return jsonResponse({ code: "already_exists", token }, 200);
+        }
+        return jsonResponse({ code: "already_exists", error: profileError.message }, 200);
       }
       throw profileError;
     }
 
-    return new Response(
-      JSON.stringify({ success: true, userId }),
-      {
-        status: 200,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
-      }
-    );
+    const session = await getSessionAndUserId(supabaseAdmin, pseudoEmail);
+    if (session) {
+      const token = { access_token: session.access_token, refresh_token: session.refresh_token };
+      return jsonResponse({ success: true, userId, token }, 200);
+    }
+    return jsonResponse({ success: true, userId }, 200);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Unknown error";
     console.error("Error in dev-create-user:", error);
-    return new Response(
-      JSON.stringify({ error: message }),
-      {
-        status: 500,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
-      }
-    );
+    return jsonResponse({ error: message }, 500);
   }
 };
 

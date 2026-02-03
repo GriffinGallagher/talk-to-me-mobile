@@ -1,27 +1,9 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+import { requireUser, isErrorResponse, corsHeaders } from "../_shared/auth.ts";
 
 interface DeleteUserRequest {
   userId: string;
-}
-
-/** Verify the request is from the user themselves (JWT sub must match userId). */
-function getAuthenticatedUserId(req: Request): string | null {
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader?.startsWith("Bearer ")) return null;
-  const token = authHeader.slice(7);
-  try {
-    const payload = JSON.parse(atob(token.split(".")[1]));
-    return payload.sub ?? null;
-  } catch {
-    return null;
-  }
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -30,13 +12,9 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
-    const authenticatedUserId = getAuthenticatedUserId(req);
-    if (!authenticatedUserId) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized" }),
-        { status: 401, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
+    const authResult = await requireUser(req);
+    if (isErrorResponse(authResult)) return authResult;
+    const authenticatedUserId = authResult.userId;
 
     const { userId }: DeleteUserRequest = await req.json();
 

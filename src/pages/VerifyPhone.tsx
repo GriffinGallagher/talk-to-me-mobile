@@ -12,8 +12,7 @@ interface SignupData {
   age: number;
   phoneNumber: string;
   password: string;
-  verificationSid?: string | null;
-  /** When true (dev mode), skip Twilio OTP and create account on button click */
+  /** When true (dev), skip Twilio OTP and create account on button click; avoids rate limits */
   skipVerification?: boolean;
 }
 
@@ -38,36 +37,55 @@ const VerifyPhone = () => {
     const digits = data.phoneNumber.replace(/\D/g, "");
     const pseudoEmail = `p${digits}@phone.talktome.app`;
 
-    // Dev mode: create user via edge function (Admin API) to bypass signup rate limit
-    if (data.skipVerification) {
-      const res = await supabase.functions.invoke("dev-create-user", {
-        body: {
-          phoneNumber: data.phoneNumber,
-          password: data.password,
-          firstName: String(data.firstName).trim(),
-          age: Number(data.age),
-        },
-      });
+    const functionName = data.skipVerification ? "dev-create-user" : "complete-signup";
+    const res = await supabase.functions.invoke(functionName, {
+      body: {
+        phoneNumber: data.phoneNumber,
+        password: data.password,
+        firstName: String(data.firstName).trim(),
+        age: Number(data.age),
+      },
+    });
 
-      if (res.error) {
-        let message = res.error.message || "Dev signup failed";
-        if (res.error instanceof FunctionsHttpError && res.error.context) {
-          try {
-            const text = await res.error.context.text();
-            const body = text ? JSON.parse(text) : null;
-            if (body?.error && typeof body.error === "string") {
-              message = body.error;
-            }
-          } catch {
-            // keep message from res.error.message
+    if (res.error) {
+      let message = res.error.message || (data.skipVerification ? "Dev signup failed" : "Sign-up failed");
+      if (res.error instanceof FunctionsHttpError && res.error.context) {
+        try {
+          const text = await res.error.context.text();
+          const body = text ? JSON.parse(text) : null;
+          if (body?.error && typeof body.error === "string") {
+            message = body.error;
           }
+        } catch {
+          // keep message from res.error.message
         }
-        console.error("[dev-create-user]", res.error);
-        throw new Error(message);
       }
+      throw new Error(message);
+    }
 
-      const payload = res.data as { success?: boolean; code?: string; error?: string };
-      if (payload?.code === "already_exists" || payload?.success) {
+    const payload = res.data as {
+      success?: boolean;
+      code?: string;
+      error?: string;
+      token?: { access_token: string; refresh_token: string };
+    };
+    if (payload?.code === "already_exists" || payload?.success) {
+      if (payload.token) {
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: payload.token.access_token,
+          refresh_token: payload.token.refresh_token,
+        });
+        if (sessionError) {
+          toast({
+            title: "Account exists",
+            description: "Log in on the login page with this phone and password.",
+            variant: "destructive",
+          });
+          sessionStorage.removeItem("signupData");
+          navigate("/login");
+          return;
+        }
+      } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: pseudoEmail,
           password: data.password,
@@ -82,112 +100,16 @@ const VerifyPhone = () => {
           navigate("/login");
           return;
         }
-        sessionStorage.removeItem("signupData");
-        toast({
-          title: "Phone verified!",
-          description: "Let's set up your profile.",
-        });
-        navigate("/profile-setup");
-        return;
       }
-      if (payload?.error) throw new Error(payload.error);
-      return;
-    }
-
-    // Normal flow: public signUp (subject to rate limit)
-    let userId: string;
-
-    const { data: authData, error: signUpError } = await supabase.auth.signUp({
-      email: pseudoEmail,
-      password: data.password,
-    });
-
-    if (signUpError) {
-      if (
-        signUpError.message.includes("already registered") ||
-        signUpError.message.includes("already exists") ||
-        signUpError.message.includes("User already registered")
-      ) {
-        const { data: signInData, error: signInError } =
-          await supabase.auth.signInWithPassword({
-            email: pseudoEmail,
-            password: data.password,
-          });
-
-        if (signInError) {
-          toast({
-            title: "Account already exists",
-            description:
-              "This phone number is already registered. Please log in instead.",
-            variant: "destructive",
-          });
-          sessionStorage.removeItem("signupData");
-          navigate("/login");
-          return;
-        }
-        userId = signInData.user.id;
-      } else {
-        throw signUpError;
-      }
-    } else if (authData.user) {
-      userId = authData.user.id;
-    } else {
-      throw new Error("Failed to create user account");
-    }
-
-    const { data: existingProfile } = await supabase
-      .from("profiles")
-      .select("user_id")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (existingProfile) {
-      toast({
-        title: "Account already exists",
-        description: "This account is already registered. Please log in instead.",
-        variant: "destructive",
-      });
       sessionStorage.removeItem("signupData");
-      navigate("/login");
+      toast({
+        title: "Phone verified!",
+        description: "Let's set up your profile.",
+      });
+      navigate("/profile-setup");
       return;
     }
-
-    const profileResponse = await supabase.from("profiles").insert({
-      user_id: userId,
-      first_name: data.firstName,
-      age: data.age,
-      phone_number: data.phoneNumber,
-      phone_verified: true,
-      email_verified: true,
-    });
-
-    const profileError = profileResponse.error;
-    if (profileError) {
-      if (
-        profileError.code === "23505" ||
-        profileError.message.includes("duplicate") ||
-        profileError.message.includes("unique") ||
-        profileError.message.includes("violates unique constraint")
-      ) {
-        toast({
-          title: "Account already exists",
-          description:
-            "This phone number is already registered. Please log in instead.",
-          variant: "destructive",
-        });
-        sessionStorage.removeItem("signupData");
-        navigate("/login");
-        return;
-      }
-      throw profileError;
-    }
-
-    sessionStorage.removeItem("signupData");
-    toast({
-      title: "Phone verified!",
-      description: "Let's set up your profile.",
-    });
-    navigate("/profile-setup");
+    if (payload?.error) throw new Error(payload.error);
   };
 
   const handleVerify = async () => {
@@ -198,17 +120,10 @@ const VerifyPhone = () => {
 
     try {
       if (!signupData.skipVerification) {
-        const verificationSid = signupData.verificationSid ?? undefined;
-        if (!verificationSid) {
-          console.warn(
-            "VerifyPhone: no verificationSid in signupData – ensure you did a fresh sign-up after deploying twilio-send-code"
-          );
-        }
         const verifyResponse = await supabase.functions.invoke(
           "twilio-verify-code",
           {
             body: {
-              verificationSid,
               phoneNumber: signupData.phoneNumber,
               code,
             },

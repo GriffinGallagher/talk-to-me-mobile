@@ -36,28 +36,22 @@ npm i
 npm run dev
 ```
 
-### Skip phone verification (dev only)
-
-To work on the app without Twilio/SMS verification, add to your `.env`:
-
-```sh
-VITE_SKIP_PHONE_VERIFICATION=true
-```
-
-Then deploy the dev-only edge function (bypasses signup rate limit). From the project root:
-
-```sh
-# Option A: if Supabase CLI is installed globally
-supabase functions deploy dev-create-user
-
-# Option B: no global install (Windows-friendly)
-npx supabase functions deploy dev-create-user
-```
 
 If you haven’t linked the project yet, run `npx supabase link` (or `supabase link`) and follow the prompts.
 
 - **Sign up**: Fill the form → you’ll go straight to “Create account (dev)” and can create the account without a code (no “too many sign up attempts”).
 - **Log in**: Use the “Dev: skip verification” box with the same phone number and password.
+
+### Skip phone verification (dev only)
+
+To avoid Twilio rate limits during local dev (no SMS, no OTP), add to your `.env`:
+
+```sh
+VITE_SKIP_PHONE_VERIFICATION=true
+```
+
+- **Sign up**: Fill the form, then on the verify-phone page tap "Create account (dev)" (no code sent).
+- **Log in**: Use the "Dev: skip verification" box with the same phone number and password.
 
 Remove this variable (or set it to `false`) before production.
 

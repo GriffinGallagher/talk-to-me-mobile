@@ -148,11 +148,16 @@ Sign-in and sign-up use Supabase **Edge Functions** (e.g. `check-phone-exists`, 
 
 2. **Deploy all functions**:
    ```powershell
-   npx supabase functions deploy check-phone-exists
    npx supabase functions deploy twilio-send-code
    npx supabase functions deploy twilio-verify-code
    npx supabase functions deploy phone-login
+   npx supabase functions deploy complete-signup
+   npx supabase functions deploy dev-create-user
    npx supabase functions deploy verify-face
+   npx supabase functions deploy get-blocked-users
+   npx supabase functions deploy delete-auth-user
+   npx supabase functions deploy create-daily-room
+   npx supabase functions deploy join-video-call
    ```
    Or deploy everything at once:
    ```powershell
@@ -165,6 +170,15 @@ Sign-in and sign-up use Supabase **Edge Functions** (e.g. `check-phone-exists`, 
    - Add: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (from your [Twilio Console](https://console.twilio.com))
 
 4. **Verify**: In the Dashboard under **Edge Functions**, you should see the deployed functions listed.
+
+### JWT verification (all Edge Functions)
+
+JWT verification is **enabled for all functions** in `supabase/config.toml` (default `verify_jwt = true`). The gateway validates that every request has a valid Supabase JWT (anon or user).
+
+- **Public auth flows** (called before login: `twilio-send-code`, `twilio-verify-code`, `phone-login`, `complete-signup`, `dev-create-user`) are called with the **anon key** when the user is not logged in. The app uses `supabase.functions.invoke()`, which sends the anon key automatically.
+- **Protected functions** (`get-blocked-users`, `delete-auth-user`, `verify-face`, `create-daily-room`, `join-video-call`) verify in-code that the JWT is a **user session** (role `authenticated`), not the anon key. They use the shared `_shared/auth.ts` helper or equivalent `getUser`/`getClaims` checks.
+
+**App requirement**: Always call Edge Functions via the Supabase client (e.g. `supabase.functions.invoke("function-name", { body: {...} })`) so the correct JWT (anon when logged out, user session when logged in) is sent in the `Authorization` header.
 
 ## Face Verification (AWS Rekognition)
 
