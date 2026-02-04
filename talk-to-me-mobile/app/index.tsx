@@ -1,115 +1,115 @@
+import { SafeAreaView } from "react-native-safe-area-context";
+import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ActivityIndicator,
-  ScrollView,
-} from "react-native";
-import { useAuth } from "../lib/auth-context";
+import { theme } from "../lib/theme";
 
-export default function HomeScreen() {
+/** Mock phone so screens that require it don't redirect to 1-number-entry when opened from index */
+const MOCK_PHONE = "15551234567";
+
+const screens = [
+  { route: "/0-entry", label: "0. Entry" },
+  { route: "/1-number-entry", label: "1. Number entry" },
+  { route: "/2-code-verification", label: "2. Code verification", params: { phone: MOCK_PHONE } },
+  { route: "/3-account-creation", label: "3. Account creation", params: { phone: MOCK_PHONE } },
+  { route: "/4-picture-entry", label: "4. Picture entry" },
+  { route: "/5-face-verification", label: "5. Face verification" },
+  { route: "/6-verification-error", label: "6. Verification error" },
+  { route: "/7-add-school-city", label: "7. Add school / city" },
+  { route: "/8-how-does-this-work", label: "8. How does this work?" },
+  { route: "/9-main-menu", label: "9. Main menu" },
+  { route: "/10-profile-view", label: "10. Profile view" },
+  { route: "/11-incoming-call-profile", label: "11. Incoming call / profile" },
+];
+
+export default function DevMenuScreen() {
   const router = useRouter();
-  const { user, loading, signOut } = useAuth();
-
-  // Wait for auth to resolve; AuthRedirect will send unauthenticated users to /login
-  if (loading) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={styles.loadingText}>Loading…</Text>
-      </View>
-    );
-  }
-
-  // No user: redirect is happening to /login; show nothing meaningful
-  if (!user) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color="#007AFF" />
-      </View>
-    );
-  }
-
-  const handleSignOut = async () => {
-    await signOut();
-    router.replace("/login");
-  };
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Text style={styles.title}>Talk to Me</Text>
-      <Text style={styles.subtitle}>Main menu</Text>
-
-      <Pressable
-        style={styles.button}
-        onPress={() => router.push("/waiting-room?queue=local")}
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+      <View style={styles.header}>
+        <Text style={styles.title}>UI Mockups</Text>
+        <Text style={styles.subtitle}>Tap a row to open that screen.</Text>
+      </View>
+      <ScrollView
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.buttonText}>Go to Waiting Room</Text>
-      </Pressable>
-
-      <Pressable style={styles.buttonSecondary} onPress={handleSignOut}>
-        <Text style={styles.buttonTextSecondary}>Sign out</Text>
-      </Pressable>
-    </ScrollView>
+        {screens.map((screen) => (
+          <Pressable
+            key={screen.route}
+            style={({ pressed }) => [
+              styles.item,
+              pressed && styles.itemPressed,
+            ]}
+            onPress={() =>
+              router.push(
+                screen.params
+                  ? { pathname: screen.route, params: screen.params }
+                  : screen.route
+              )
+            }
+          >
+            <Text style={styles.itemLabel}>{screen.label}</Text>
+            <Text style={styles.itemRoute}>{screen.route}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    padding: 24,
-    paddingTop: 48,
+  safe: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
   },
-  centered: {
-    justifyContent: "center",
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: "#666",
+  header: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.lg,
+    paddingBottom: theme.spacing.sm,
   },
   title: {
-    fontSize: 24,
-    fontWeight: "bold",
-    marginBottom: 8,
+    fontSize: theme.typography.title,
+    fontWeight: "700",
+    color: theme.colors.text,
+    letterSpacing: -0.5,
+    marginBottom: theme.spacing.xs,
   },
   subtitle: {
-    fontSize: 16,
-    color: "#666",
-    marginBottom: 32,
+    fontSize: theme.typography.body,
+    color: theme.colors.textSecondary,
   },
-  button: {
-    backgroundColor: "#007AFF",
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 10,
-    alignSelf: "stretch",
-    alignItems: "center",
-    marginBottom: 12,
+  list: {
+    flex: 1,
   },
-  buttonText: {
-    color: "#fff",
-    fontSize: 16,
+  listContent: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.xl,
+  },
+  item: {
+    backgroundColor: theme.colors.backgroundAlt,
+    borderRadius: theme.radius.card,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    marginTop: theme.spacing.sm,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  itemPressed: {
+    opacity: 0.9,
+  },
+  itemLabel: {
+    fontSize: theme.typography.body,
     fontWeight: "600",
+    color: theme.colors.text,
+    marginBottom: 4,
   },
-  buttonSecondary: {
-    backgroundColor: "#e5e5ea",
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 10,
-    alignSelf: "stretch",
-    alignItems: "center",
-  },
-  buttonTextSecondary: {
-    color: "#333",
-    fontSize: 16,
-    fontWeight: "600",
+  itemRoute: {
+    fontSize: theme.typography.footnote,
+    color: theme.colors.textMuted,
   },
 });
