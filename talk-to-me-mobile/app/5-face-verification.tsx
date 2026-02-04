@@ -8,13 +8,39 @@ import {
   ScrollView,
   Animated,
 } from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { theme } from "../lib/theme";
 
 const BUBBLE_BUFFER_FROM_TOP_DP = 80;
+const EXIT_ANIMATION_MS = 450;
 
 export default function FaceVerificationScreen() {
+  const router = useRouter();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const hasTriggeredBack = useRef(false);
+
+  const goBack = () => {
+    if (hasTriggeredBack.current) return;
+    hasTriggeredBack.current = true;
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: 80,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        router.replace("/4-picture-entry");
+      }
+    });
+  };
 
   useEffect(() => {
     Animated.parallel([
@@ -38,6 +64,11 @@ export default function FaceVerificationScreen() {
           <Text style={styles.backgroundWordmarkTalk}>TALK{"\n"}</Text>
           TO{"\n"}ME
         </Text>
+
+        <Pressable style={styles.backHeader} onPress={goBack} hitSlop={12}>
+          <Ionicons name="chevron-up" size={22} color={theme.colors.textMuted} />
+          <Text style={styles.backLabel}>back</Text>
+        </Pressable>
 
         <ScrollView
           style={styles.content}
@@ -108,6 +139,19 @@ const styles = StyleSheet.create({
     fontSize: 130,
     lineHeight: 150,
     marginTop: -10,
+  },
+  backHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 6,
+    paddingVertical: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  backLabel: {
+    fontSize: theme.typography.callout,
+    color: theme.colors.textMuted,
+    fontWeight: "500",
   },
   content: {
     flex: 1,

@@ -40,33 +40,29 @@ function formatPhoneWithHyphens(digits: string): string {
   return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6, 10)}-${digits.slice(10)}`;
 }
 
+const EXIT_ANIMATION_MS = 450;
+
 export default function NumberEntryScreen() {
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const agreementOpacity = useRef(new Animated.Value(1)).current;
+  const hasTriggeredExit = useRef(false);
   const [phone, setPhone] = useState("");
   const [country, setCountry] = useState<CountryCode>(DEFAULT_COUNTRY);
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [legalBubble, setLegalBubble] = useState<"privacy" | "terms" | null>(null);
+
+  const fullPhone = `${country.dial}${digitsOnly(phone)}`;
+  const phoneDigits = digitsOnly(phone);
 
   const handlePhoneChange = (text: string) => {
     const digits = digitsOnly(text);
     setPhone(formatPhoneWithHyphens(digits));
   };
 
-  const fullPhone = `${country.dial}${digitsOnly(phone)}`;
-  const canSend = fullPhone.length >= 10;
-
-  const handleSendCode = () => {
-    if (!canSend) return;
-    // UI only: navigate to code verification with mock params (no backend)
-    router.push({
-      pathname: "/2-code-verification",
-      params: { phone: fullPhone, mode: "signup" },
-    });
-  };
-
+  // Entrance: slide up and fade in
   useEffect(() => {
     Animated.parallel([
       Animated.timing(slideAnim, {
@@ -81,6 +77,37 @@ export default function NumberEntryScreen() {
       }),
     ]).start();
   }, [slideAnim, opacityAnim]);
+
+  // When phone is complete: exit animation then navigate to page 2
+  useEffect(() => {
+    if (phoneDigits.length < 10 || hasTriggeredExit.current) return;
+    hasTriggeredExit.current = true;
+
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: -windowHeight,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(agreementOpacity, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        router.push({
+          pathname: "/2-code-verification",
+          params: { phone: fullPhone, mode: "signup" },
+        });
+      }
+    });
+  }, [phoneDigits.length, fullPhone, windowHeight, slideAnim, opacityAnim, agreementOpacity, router]);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
@@ -129,18 +156,6 @@ export default function NumberEntryScreen() {
                 maxLength={18}
               />
             </View>
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.continueButton,
-                !canSend && styles.continueButtonDisabled,
-                pressed && canSend && styles.continueButtonPressed,
-              ]}
-              onPress={handleSendCode}
-              disabled={!canSend}
-            >
-              <Text style={styles.continueButtonLabel}>Send code</Text>
-            </Pressable>
           </Animated.View>
         </ScrollView>
 
@@ -189,7 +204,7 @@ export default function NumberEntryScreen() {
           </Pressable>
         </Modal>
 
-        <Text style={styles.agreementNote}>
+        <Animated.Text style={[styles.agreementNote, { opacity: agreementOpacity }]}>
           By signing up, you agree to our{" "}
           <Text style={styles.agreementLink} onPress={() => setLegalBubble("privacy")}>
             Privacy Policy
@@ -199,7 +214,7 @@ export default function NumberEntryScreen() {
             Terms of Service
           </Text>
           .
-        </Text>
+        </Animated.Text>
 
         <Modal
           visible={legalBubble !== null}
@@ -341,25 +356,6 @@ const styles = StyleSheet.create({
     marginLeft: theme.spacing.xs,
     marginRight: theme.spacing.sm,
     borderRadius: 1,
-  },
-  continueButton: {
-    marginTop: theme.spacing.xl,
-    height: theme.buttonHeight ?? 52,
-    borderRadius: theme.radius.button,
-    backgroundColor: theme.colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  continueButtonDisabled: {
-    opacity: 0.5,
-  },
-  continueButtonPressed: {
-    opacity: 0.9,
-  },
-  continueButtonLabel: {
-    fontSize: theme.typography.body,
-    fontWeight: "700",
-    color: theme.colors.white,
   },
   phoneInput: {
     flex: 1,

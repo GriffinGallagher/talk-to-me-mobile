@@ -18,13 +18,16 @@ import { theme } from "../lib/theme";
 const isWeb = Platform.OS === "web";
 
 const GENDER_OPTIONS = ["Man", "Woman", "Nonbinary"] as const;
-const LOOKING_FOR_OPTIONS = ["Man", "Woman", "Nonbinary"] as const;
+const LOOKING_FOR_OPTIONS = ["Men", "Women", "Nonbinary"] as const;
 
 const AGE_SLIDER_MIN = 18;
-const AGE_SLIDER_MAX = 60;
+const AGE_SLIDER_MAX = 55;
 const LIGHT_CORAL = "#F5C6CA";
 const DARK_CORAL = "#E94057";
 const AGE_THUMB_SIZE = 24;
+const AGE_THUMB_LABEL_MIN_WIDTH = 40;
+/** When range (max - min) is this or less, show a single combined label to avoid overlap. */
+const AGE_LABEL_COMBINED_THRESHOLD = 4;
 
 /** Format up to 8 digits as MM/DD/YYYY with slashes. */
 function formatBirthday(digits: string): string {
@@ -62,7 +65,6 @@ export default function AccountCreationScreen() {
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
   const [firstName, setFirstName] = useState("");
-  const [password, setPassword] = useState("");
   const [gender, setGender] = useState<(typeof GENDER_OPTIONS)[number] | null>(null);
   const [lookingFor, setLookingFor] = useState<(typeof LOOKING_FOR_OPTIONS)[number][]>([]);
   const [birthday, setBirthday] = useState("");
@@ -97,10 +99,10 @@ export default function AccountCreationScreen() {
     const value = xToAge(pageX);
     if (which === "left") {
       const max = ageMaxRef.current;
-      setAgeMin((prev) => Math.max(AGE_SLIDER_MIN, Math.min(value, max)));
+      setAgeMin((prev) => Math.max(AGE_SLIDER_MIN, Math.min(value, max - 1)));
     } else {
       const min = ageMinRef.current;
-      setAgeMax((prev) => Math.max(min, Math.min(value, AGE_SLIDER_MAX)));
+      setAgeMax((prev) => Math.max(min + 1, Math.min(value, AGE_SLIDER_MAX)));
     }
   }, []);
   const onPointerUp = useCallback(() => {
@@ -140,7 +142,7 @@ export default function AccountCreationScreen() {
         if (typeof pageX !== "number") return;
         const value = xToAge(pageX);
         const max = ageMaxRef.current;
-        setAgeMin((prev) => Math.max(AGE_SLIDER_MIN, Math.min(value, max)));
+        setAgeMin((prev) => Math.max(AGE_SLIDER_MIN, Math.min(value, max - 1)));
       },
     })
   ).current;
@@ -155,7 +157,7 @@ export default function AccountCreationScreen() {
         if (typeof pageX !== "number") return;
         const value = xToAge(pageX);
         const min = ageMinRef.current;
-        setAgeMax((prev) => Math.max(min, Math.min(value, AGE_SLIDER_MAX)));
+        setAgeMax((prev) => Math.max(min + 1, Math.min(value, AGE_SLIDER_MAX)));
       },
     })
   ).current;
@@ -178,8 +180,23 @@ export default function AccountCreationScreen() {
   }, [phone, router]);
 
   const handleContinue = () => {
-    // UI only: button not configured (no backend). Optionally navigate to next screen.
-    router.push("/4-picture-entry");
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: -120,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+    ]).start(() =>
+      router.push({
+        pathname: "/4-picture-entry",
+        params: { phone: phone ?? "" },
+      })
+    );
   };
 
   useEffect(() => {
@@ -241,24 +258,7 @@ export default function AccountCreationScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Pick a Password</Text>
-                <View style={styles.inputShell}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="••••••••"
-                    placeholderTextColor={theme.colors.textMuted}
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                  <Text style={styles.iconPlaceholder}>👁</Text>
-                </View>
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Are you a</Text>
+                <Text style={styles.fieldLabel}>I am a</Text>
                 <View style={styles.pillRow}>
                   {GENDER_OPTIONS.map((option) => {
                     const selected = gender === option;
@@ -278,7 +278,7 @@ export default function AccountCreationScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Are you looking for</Text>
+                <Text style={styles.fieldLabel}>I am looking for</Text>
                 <Text style={styles.helperText}>You can select multiple</Text>
                 <View style={styles.pillRow}>
                   {LOOKING_FOR_OPTIONS.map((option) => {
@@ -299,7 +299,7 @@ export default function AccountCreationScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>When is your birthday?</Text>
+                <Text style={styles.fieldLabel}>My birthday is</Text>
                 <View style={styles.inputShell}>
                   <TextInput
                     style={styles.input}
@@ -323,7 +323,7 @@ export default function AccountCreationScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>What age are you looking for</Text>
+                <Text style={styles.fieldLabel}>I'm interested in people aged</Text>
                 <View style={styles.ageSliderWrap}>
                   <View
                     ref={trackRef}
@@ -331,6 +331,21 @@ export default function AccountCreationScreen() {
                     onLayout={measureTrack}
                     collapsable={false}
                   >
+                    {ageMax - ageMin <= AGE_LABEL_COMBINED_THRESHOLD && (
+                      <View
+                        style={[
+                          styles.ageCombinedLabelWrap,
+                          {
+                            left: `${(((ageMin + ageMax) / 2 - AGE_SLIDER_MIN) / (AGE_SLIDER_MAX - AGE_SLIDER_MIN)) * 100}%`,
+                            marginLeft: -44,
+                          },
+                        ]}
+                      >
+                        <Text style={styles.ageThumbLabelText} numberOfLines={1}>
+                          {ageMin} – {ageMax === AGE_SLIDER_MAX ? "55+" : ageMax}
+                        </Text>
+                      </View>
+                    )}
                     <View
                       style={[
                         styles.ageSliderFill,
@@ -342,31 +357,41 @@ export default function AccountCreationScreen() {
                     />
                     <View
                       style={[
-                        styles.ageSliderThumb,
+                        styles.ageThumbWrapper,
                         {
                           left: `${((ageMin - AGE_SLIDER_MIN) / (AGE_SLIDER_MAX - AGE_SLIDER_MIN)) * 100}%`,
-                          marginLeft: -AGE_THUMB_SIZE / 2,
+                          marginLeft: -AGE_THUMB_LABEL_MIN_WIDTH / 2,
                         },
                       ]}
                       {...(webThumbLeftHandlers ?? panResponderLeft.panHandlers)}
-                    />
+                    >
+                      {ageMax - ageMin > AGE_LABEL_COMBINED_THRESHOLD && (
+                        <View style={styles.ageThumbLabel}>
+                          <Text style={styles.ageThumbLabelText} numberOfLines={1}>{ageMin}</Text>
+                        </View>
+                      )}
+                      <View style={styles.ageSliderThumb} />
+                    </View>
                     <View
                       style={[
-                        styles.ageSliderThumb,
+                        styles.ageThumbWrapper,
                         {
                           left: `${((ageMax - AGE_SLIDER_MIN) / (AGE_SLIDER_MAX - AGE_SLIDER_MIN)) * 100}%`,
-                          marginLeft: -AGE_THUMB_SIZE / 2,
+                          marginLeft: -AGE_THUMB_LABEL_MIN_WIDTH / 2,
                         },
                       ]}
                       {...(webThumbRightHandlers ?? panResponderRight.panHandlers)}
-                    />
+                    >
+                      {ageMax - ageMin > AGE_LABEL_COMBINED_THRESHOLD && (
+                        <View style={styles.ageThumbLabel}>
+                          <Text style={styles.ageThumbLabelText} numberOfLines={1}>
+                            {ageMax === AGE_SLIDER_MAX ? "55+" : ageMax}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={styles.ageSliderThumb} />
+                    </View>
                   </View>
-                </View>
-                <View style={styles.sliderLabelsRow}>
-                  <Text style={styles.sliderLabel}>{ageMin}</Text>
-                  <Text style={styles.sliderLabel}>
-                    {ageMax === AGE_SLIDER_MAX ? "55+" : ageMax}
-                  </Text>
                 </View>
               </View>
 
@@ -510,10 +535,10 @@ const styles = StyleSheet.create({
     color: "#C62828",
   },
   ageSliderWrap: {
-    minHeight: 40,
+    minHeight: 56,
     width: "100%",
     marginTop: theme.spacing.sm,
-    marginBottom: theme.spacing.xs,
+    marginBottom: 2,
     justifyContent: "center",
   },
   ageSliderTrack: {
@@ -524,6 +549,13 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "visible",
   },
+  ageCombinedLabelWrap: {
+    position: "absolute",
+    top: -36,
+    minWidth: 80,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   ageSliderFill: {
     position: "absolute",
     top: 0,
@@ -532,9 +564,25 @@ const styles = StyleSheet.create({
     backgroundColor: DARK_CORAL,
     minWidth: 0,
   },
-  ageSliderThumb: {
+  ageThumbWrapper: {
     position: "absolute",
     top: -8,
+    width: AGE_THUMB_LABEL_MIN_WIDTH,
+    alignItems: "center",
+    overflow: "visible",
+  },
+  ageThumbLabel: {
+    position: "absolute",
+    bottom: AGE_THUMB_SIZE + 4,
+    width: "100%",
+    alignItems: "center",
+  },
+  ageThumbLabelText: {
+    fontSize: theme.typography.callout,
+    fontWeight: "600",
+    color: theme.colors.text,
+  },
+  ageSliderThumb: {
     width: AGE_THUMB_SIZE,
     height: AGE_THUMB_SIZE,
     borderRadius: AGE_THUMB_SIZE / 2,
@@ -544,14 +592,6 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
-  },
-  sliderLabelsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  sliderLabel: {
-    fontSize: theme.typography.callout,
-    color: theme.colors.textSecondary,
   },
   continueButton: {
     marginTop: theme.spacing.xl,

@@ -8,11 +8,16 @@ import {
   ScrollView,
   Animated,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { theme } from "../lib/theme";
 
+const EXIT_ANIMATION_MS = 350;
+
 export default function VerificationErrorScreen() {
+  const router = useRouter();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const hasNavigated = useRef(false);
 
   useEffect(() => {
     Animated.parallel([
@@ -28,6 +33,49 @@ export default function VerificationErrorScreen() {
       }),
     ]).start();
   }, [slideAnim, opacityAnim]);
+
+  const handleChangePicture = () => {
+    if (hasNavigated.current) return;
+    hasNavigated.current = true;
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: -50,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        router.replace("/4-picture-entry");
+      }
+    });
+  };
+
+  const handleTryVerifyingAgain = () => {
+    if (hasNavigated.current) return;
+    hasNavigated.current = true;
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: -50,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        router.replace("/5-face-verification");
+      }
+    });
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.container}>
@@ -53,11 +101,23 @@ export default function VerificationErrorScreen() {
             <Text style={styles.message}>Hmm, something&apos;s not right</Text>
 
             <View style={styles.buttonStack}>
-              <Pressable style={styles.primaryButton}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && { opacity: 0.9 },
+                ]}
+                onPress={handleChangePicture}
+              >
                 <Text style={styles.primaryButtonLabel}>Change My Picture</Text>
               </Pressable>
 
-              <Pressable style={styles.secondaryButton}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.secondaryButton,
+                  pressed && { opacity: 0.9 },
+                ]}
+                onPress={handleTryVerifyingAgain}
+              >
                 <Text style={styles.secondaryButtonLabel}>
                   Try Verifying Again
                 </Text>

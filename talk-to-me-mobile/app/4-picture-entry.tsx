@@ -8,7 +8,9 @@ import {
   Animated,
   Modal,
   Pressable,
+  PanResponder,
 } from "react-native";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { theme } from "../lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -17,10 +19,72 @@ const WHY_FACE_PHOTO_TEXT =
   "We use your first photo for face verification so that when you go on a call, we can confirm you're really you. " +
   "This helps prevent catfishing and keeps the community safer for everyone—so you're talking to real people, not fake profiles.";
 
+const BUBBLE_EXIT_UP_DP = 80;
+const EXIT_ANIMATION_MS = 450;
+const DRAG_BACK_THRESHOLD = 70;
+
 export default function PictureEntryScreen() {
+  const router = useRouter();
+  const { phone } = useLocalSearchParams<{ phone?: string }>();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const hasTriggeredBack = useRef(false);
   const [showWhyModal, setShowWhyModal] = useState(false);
+
+  const goBack = () => {
+    if (hasTriggeredBack.current) return;
+    hasTriggeredBack.current = true;
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: 80,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(dragY, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        router.replace({
+          pathname: "/3-account-creation",
+          params: { phone: phone ?? "" },
+        });
+      }
+    });
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        return gestureState.dy > 10;
+      },
+      onPanResponderMove: (_, gestureState) => {
+        if (gestureState.dy > 0) {
+          dragY.setValue(gestureState.dy);
+        }
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy >= DRAG_BACK_THRESHOLD) {
+          goBack();
+        } else {
+          Animated.spring(dragY, {
+            toValue: 0,
+            useNativeDriver: true,
+            friction: 8,
+          }).start();
+        }
+      },
+    })
+  ).current;
 
   useEffect(() => {
     Animated.parallel([
@@ -37,6 +101,23 @@ export default function PictureEntryScreen() {
     ]).start();
   }, [slideAnim, opacityAnim]);
 
+  const handleContinue = () => {
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: -BUBBLE_EXIT_UP_DP,
+        duration: 350,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: 350,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      router.push("/5-face-verification");
+    });
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.container}>
@@ -45,16 +126,22 @@ export default function PictureEntryScreen() {
           TO{"\n"}ME
         </Text>
 
+        <Pressable style={styles.backHeader} onPress={goBack} hitSlop={12}>
+          <Ionicons name="chevron-up" size={22} color={theme.colors.textMuted} />
+          <Text style={styles.backLabel}>back</Text>
+        </Pressable>
+
         <ScrollView
           style={styles.content}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
           <Animated.View
+            {...panResponder.panHandlers}
             style={[
               styles.card,
               {
-                transform: [{ translateY: slideAnim }],
+                transform: [{ translateY: Animated.add(slideAnim, dragY) }],
                 opacity: opacityAnim,
               },
             ]}
@@ -122,9 +209,15 @@ export default function PictureEntryScreen() {
         </Modal>
 
         <View style={styles.footer}>
-          <View style={styles.continueButton}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.continueButton,
+              pressed && styles.continueButtonPressed,
+            ]}
+            onPress={handleContinue}
+          >
             <Text style={styles.continueLabel}>Continue</Text>
-          </View>
+          </Pressable>
         </View>
       </View>
     </SafeAreaView>
@@ -163,6 +256,19 @@ const styles = StyleSheet.create({
     lineHeight: 150,
     marginTop: -10,
   },
+  backHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 6,
+    paddingVertical: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  backLabel: {
+    fontSize: theme.typography.callout,
+    color: theme.colors.textMuted,
+    fontWeight: "500",
+  },
   content: {
     flex: 1,
   },
@@ -173,7 +279,7 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     maxWidth: 340,
-    marginTop: 160,
+    marginTop: 80,
     backgroundColor: theme.colors.backgroundAlt,
     borderRadius: theme.radius.card,
     paddingHorizontal: theme.spacing.lg,
@@ -336,6 +442,9 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary,
     justifyContent: "center",
     alignItems: "center",
+  },
+  continueButtonPressed: {
+    opacity: 0.9,
   },
   continueLabel: {
     fontSize: theme.typography.callout,

@@ -8,11 +8,16 @@ import {
   LayoutChangeEvent,
   TextInput,
   Pressable,
+  useWindowDimensions,
+  PanResponder,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { theme } from "../lib/theme";
 
 const CODE_LENGTH = 6;
+const EXIT_ANIMATION_MS = 450;
+const DRAG_BACK_THRESHOLD = 70;
 
 /** Mask phone for display: ****-***-1234 */
 function maskPhone(phone: string): string {
@@ -23,12 +28,67 @@ function maskPhone(phone: string): string {
 
 export default function CodeVerificationScreen() {
   const router = useRouter();
+  const { height: windowHeight } = useWindowDimensions();
   const { phone, mode } = useLocalSearchParams<{ phone?: string; mode?: string }>();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const hasTriggeredExit = useRef(false);
+  const hasTriggeredBack = useRef(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [code, setCode] = useState("");
   const inputRef = useRef<TextInput>(null);
+
+  const goBack = () => {
+    if (hasTriggeredBack.current) return;
+    hasTriggeredBack.current = true;
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: 80,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(dragY, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        router.replace("/1-number-entry");
+      }
+    });
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        return gestureState.dy > 10;
+      },
+      onPanResponderMove: (_, gestureState) => {
+        if (gestureState.dy > 0) {
+          dragY.setValue(gestureState.dy);
+        }
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy >= DRAG_BACK_THRESHOLD) {
+          goBack();
+        } else {
+          Animated.spring(dragY, {
+            toValue: 0,
+            useNativeDriver: true,
+            friction: 8,
+          }).start();
+        }
+      },
+    })
+  ).current;
 
   useEffect(() => {
     Animated.parallel([
@@ -44,6 +104,37 @@ export default function CodeVerificationScreen() {
       }),
     ]).start();
   }, [slideAnim, opacityAnim]);
+
+  // When code is complete (6 digits): exit animation then navigate to 3 (no account) or 9 (has account)
+  useEffect(() => {
+    if (code.length !== CODE_LENGTH || hasTriggeredExit.current) return;
+    hasTriggeredExit.current = true;
+
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: -windowHeight,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        const hasAccount = mode === "login";
+        if (hasAccount) {
+          router.push("/9-main-menu");
+        } else {
+          router.push({
+            pathname: "/3-account-creation",
+            params: { phone: phone ?? "" },
+          });
+        }
+      }
+    });
+  }, [code.length, mode, phone, windowHeight, slideAnim, opacityAnim, router]);
 
   const onCardLayout = (e: LayoutChangeEvent) => {
     const { height } = e.nativeEvent.layout;
@@ -68,16 +159,8 @@ export default function CodeVerificationScreen() {
     // UI only: button not configured (no backend)
   };
 
-  const handleContinue = () => {
-    // UI only: navigate to next screen (no backend verification)
-    if (phone) {
-      router.push({ pathname: "/3-account-creation", params: { phone } });
-    }
-  };
-
   const displayPhone = phone || "";
   const masked = displayPhone ? maskPhone(displayPhone) : "****-***-****";
-  const canContinue = code.length === CODE_LENGTH;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
@@ -87,6 +170,10 @@ export default function CodeVerificationScreen() {
           TO{"\n"}ME
         </Text>
 
+        <Pressable style={styles.backHeader} onPress={goBack} hitSlop={12}>
+          <Ionicons name="chevron-up" size={22} color={theme.colors.textMuted} />
+          <Text style={styles.backLabel}>back</Text>
+        </Pressable>
         <View style={styles.topSection} />
         <View
           style={[
@@ -96,10 +183,11 @@ export default function CodeVerificationScreen() {
         >
           <Animated.View
             onLayout={onCardLayout}
+            {...panResponder.panHandlers}
             style={[
               styles.card,
               {
-                transform: [{ translateY: slideAnim }],
+                transform: [{ translateY: Animated.add(slideAnim, dragY) }],
                 opacity: opacityAnim,
               },
             ]}
@@ -143,18 +231,6 @@ export default function CodeVerificationScreen() {
                 </Text>
               </Text>
             </View>
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.continueButton,
-                !canContinue && styles.continueButtonDisabled,
-                pressed && canContinue && styles.continueButtonPressed,
-              ]}
-              onPress={handleContinue}
-              disabled={!canContinue}
-            >
-              <Text style={styles.continueButtonLabel}>Continue</Text>
-            </Pressable>
           </Animated.View>
         </View>
         <View style={styles.bottomSection} />
@@ -194,6 +270,19 @@ const styles = StyleSheet.create({
     fontSize: 130,
     lineHeight: 150,
     marginTop: -10,
+  },
+  backHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 6,
+    paddingVertical: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  backLabel: {
+    fontSize: theme.typography.callout,
+    color: theme.colors.textMuted,
+    fontWeight: "500",
   },
   topSection: {
     flex: 5,
@@ -281,24 +370,5 @@ const styles = StyleSheet.create({
   resendLink: {
     color: theme.colors.primary,
     fontWeight: "600",
-  },
-  continueButton: {
-    marginTop: theme.spacing.xl,
-    height: theme.buttonHeight ?? 52,
-    borderRadius: theme.radius.button,
-    backgroundColor: theme.colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  continueButtonDisabled: {
-    opacity: 0.5,
-  },
-  continueButtonPressed: {
-    opacity: 0.9,
-  },
-  continueButtonLabel: {
-    fontSize: theme.typography.body,
-    fontWeight: "700",
-    color: theme.colors.white,
   },
 });

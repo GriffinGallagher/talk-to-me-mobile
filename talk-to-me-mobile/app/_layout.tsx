@@ -11,6 +11,7 @@ export default function RootLayout() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: theme.colors.background },
+          animation: "fade",
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
