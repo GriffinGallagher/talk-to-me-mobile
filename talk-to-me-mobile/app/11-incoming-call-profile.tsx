@@ -1,18 +1,21 @@
 import React, { useEffect, useRef } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-  Animated,
-} from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView, Animated } from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { theme } from "../lib/theme";
 
 export default function IncomingCallProfileScreen() {
+  const router = useRouter();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const hasTriggeredBack = useRef(false);
+
+  const goBack = () => {
+    if (hasTriggeredBack.current) return;
+    hasTriggeredBack.current = true;
+    router.replace("/9-main-menu");
+  };
 
   useEffect(() => {
     Animated.parallel([
@@ -36,11 +39,17 @@ export default function IncomingCallProfileScreen() {
           TO{"\n"}ME
         </Text>
 
+        <Pressable style={styles.backHeader} onPress={goBack} hitSlop={12}>
+          <Ionicons name="chevron-up" size={22} color={theme.colors.textMuted} />
+          <Text style={styles.backLabel}>back</Text>
+        </Pressable>
+
         <ScrollView
           style={styles.content}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          <Text style={styles.pageTitle}>My Call Requests</Text>
           <Animated.View
             style={[
               styles.mainBlock,
@@ -67,7 +76,7 @@ export default function IncomingCallProfileScreen() {
                   <Text style={styles.iconChipText}>✕</Text>
                 </Pressable>
                 <Pressable style={[styles.iconChip, styles.iconChipPrimary]}>
-                  <Text style={styles.iconChipText}>✓</Text>
+                  <Text style={styles.iconChipText}>📞</Text>
                 </Pressable>
               </View>
             </View>
@@ -78,14 +87,6 @@ export default function IncomingCallProfileScreen() {
             </View>
           </Animated.View>
         </ScrollView>
-
-        {/* Bottom call action card */}
-        <View style={styles.footerCard}>
-          <Text style={styles.footerName}>Griff 23</Text>
-          <Pressable style={styles.callButton}>
-            <Text style={styles.callButtonText}>📞 Call</Text>
-          </Pressable>
-        </View>
       </View>
     </SafeAreaView>
   );
@@ -123,11 +124,30 @@ const styles = StyleSheet.create({
     lineHeight: 150,
     marginTop: -10,
   },
+  backHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 6,
+    paddingVertical: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  backLabel: {
+    fontSize: theme.typography.callout,
+    color: theme.colors.textMuted,
+    fontWeight: "500",
+  },
   content: {
     flex: 1,
   },
   scrollContent: {
     paddingBottom: theme.spacing.xl,
+  },
+  pageTitle: {
+    fontSize: theme.typography.title2,
+    fontWeight: "800",
+    color: theme.colors.primary,
+    marginBottom: theme.spacing.md,
   },
   mainBlock: {
     flex: 1,
@@ -195,7 +215,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#A0A7B4",
   },
   iconChipPrimary: {
-    backgroundColor: theme.colors.primary,
+    backgroundColor: "#E3F9EA",
   },
   iconChipText: {
     color: theme.colors.white,
@@ -222,36 +242,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
     opacity: 0.4,
-  },
-  footerCard: {
-    marginTop: theme.spacing.lg,
-    backgroundColor: theme.colors.backgroundAlt,
-    borderRadius: theme.radius.card,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  footerName: {
-    fontSize: theme.typography.callout,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-    marginBottom: theme.spacing.sm,
-  },
-  callButton: {
-    height: theme.buttonHeight,
-    borderRadius: theme.radius.button,
-    backgroundColor: theme.colors.primary,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  callButtonText: {
-    fontSize: theme.typography.callout,
-    fontWeight: "700",
-    color: theme.colors.white,
   },
 });
 

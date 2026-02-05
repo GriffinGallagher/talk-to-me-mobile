@@ -1,11 +1,105 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { View, Text, StyleSheet, ScrollView, Animated } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Animated,
+  Pressable,
+  Modal,
+  TextInput,
+  FlatList,
+  Image,
+} from "react-native";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { theme } from "../lib/theme";
 
+const ONBOARDING_GENDER_KEY = "@onboarding_gender";
+const BUBBLE_BUFFER_FROM_TOP_DP = 80;
+
+/** US universities/colleges – only Ohio State for now. */
+const US_SCHOOLS: Array<{
+  id: string;
+  name: string;
+  logoUri?: string | null;
+  logoAsset?: number;
+}> = [
+  {
+    id: "osu",
+    name: "Ohio State University",
+    logoAsset: require("../assets/brutus-buckeye.jpg"), // Brutus Buckeye (public domain, Wikimedia Commons)
+  },
+];
+
+const OSU_SCARLET = "#BB0000"; // fallback circle if no logo
+
+/** "King" for Man, "Queen" for Woman or Nonbinary (or when unknown). */
+function titleFromGender(gender: string | null): "King" | "Queen" {
+  return gender === "Man" ? "King" : "Queen";
+}
+
+function SchoolLogoCircle({
+  size = 32,
+  logoUri,
+  logoAsset,
+}: {
+  size?: number;
+  logoUri?: string | null;
+  logoAsset?: number;
+}) {
+  const circleStyle = { width: size, height: size, borderRadius: size / 2 };
+  if (logoAsset) {
+    return (
+      <Image
+        source={logoAsset}
+        style={[styles.schoolLogo, circleStyle]}
+        resizeMode="cover"
+      />
+    );
+  }
+  if (logoUri) {
+    return (
+      <Image
+        source={{ uri: logoUri }}
+        style={[styles.schoolLogo, circleStyle]}
+        resizeMode="cover"
+      />
+    );
+  }
+  return (
+    <View style={[styles.schoolLogoPlaceholder, circleStyle]} />
+  );
+}
+
+const SCHOOL_LOGO_SIZE = 32;
+
+type School = (typeof US_SCHOOLS)[number];
+
 export default function AddSchoolCityScreen() {
+  const router = useRouter();
+  const { gender: paramGender } = useLocalSearchParams<{ gender?: string }>();
+  const [storedGender, setStoredGender] = useState<string | null>(null);
+  const [selectedSchool, setSelectedSchool] = useState<School | null>(null);
+  const [schoolModalVisible, setSchoolModalVisible] = useState(false);
+  const [schoolQuery, setSchoolQuery] = useState("");
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const continueButtonOpacity = useRef(new Animated.Value(0)).current;
+
+  const filteredSchools = useMemo(() => {
+    const q = schoolQuery.trim().toLowerCase();
+    if (!q) return [...US_SCHOOLS];
+    return US_SCHOOLS.filter((s) => s.name.toLowerCase().includes(q));
+  }, [schoolQuery]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(ONBOARDING_GENDER_KEY).then(setStoredGender);
+  }, []);
+
+  const gender = paramGender ?? storedGender;
+  const title = titleFromGender(gender);
 
   useEffect(() => {
     Animated.parallel([
@@ -21,6 +115,15 @@ export default function AddSchoolCityScreen() {
       }),
     ]).start();
   }, [slideAnim, opacityAnim]);
+
+  useEffect(() => {
+    Animated.timing(continueButtonOpacity, {
+      toValue: selectedSchool ? 1 : 0,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  }, [selectedSchool, continueButtonOpacity]);
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.container}>
@@ -45,27 +148,120 @@ export default function AddSchoolCityScreen() {
           >
             <View style={styles.heroBlock}>
               <Text style={styles.heroTop}>Hot, Hot, HOTTT!!</Text>
-              <Text style={styles.heroBottom}>We love a verified King</Text>
+              <Text style={styles.heroBottom}>We love a verified {title}</Text>
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.prompt}>Want to Add your School?</Text>
-              <View style={styles.searchField}>
-                <Text style={styles.searchIcon}>🔍</Text>
-                <Text style={styles.searchPlaceholder}>Search School</Text>
-              </View>
+              <Text style={styles.prompt}>Add your school</Text>
+              <Pressable
+                style={styles.searchField}
+                onPress={() => {
+                  setSchoolQuery("");
+                  setSchoolModalVisible(true);
+                }}
+              >
+                {selectedSchool ? (
+                  <>
+                    <SchoolLogoCircle
+                      size={SCHOOL_LOGO_SIZE}
+                      logoUri={selectedSchool.logoUri}
+                      logoAsset={selectedSchool.logoAsset}
+                    />
+                    <Text style={styles.selectedSchoolName} numberOfLines={1}>
+                      {selectedSchool.name}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.searchIcon}>🔍</Text>
+                    <Text style={styles.searchPlaceholder}>Search School</Text>
+                  </>
+                )}
+              </Pressable>
+              <Modal
+                visible={schoolModalVisible}
+                animationType="slide"
+                presentationStyle="pageSheet"
+                onRequestClose={() => setSchoolModalVisible(false)}
+              >
+                <SafeAreaView style={styles.modalSafe} edges={["top", "left", "right"]}>
+                  <View style={styles.modalHeader}>
+                    <Text style={styles.modalTitle}>Add your school</Text>
+                    <Pressable
+                      hitSlop={12}
+                      onPress={() => setSchoolModalVisible(false)}
+                    >
+                      <Text style={styles.modalDone}>Done</Text>
+                    </Pressable>
+                  </View>
+                  <TextInput
+                    style={styles.schoolSearchInput}
+                    placeholder="Search schools..."
+                    placeholderTextColor={theme.colors.textMuted}
+                    value={schoolQuery}
+                    onChangeText={setSchoolQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <FlatList
+                    data={filteredSchools}
+                    keyExtractor={(item) => item.id}
+                    style={styles.schoolList}
+                    keyboardShouldPersistTaps="handled"
+                    renderItem={({ item }) => (
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.schoolRow,
+                          pressed && styles.schoolRowPressed,
+                        ]}
+                        onPress={() => {
+                          setSelectedSchool(item);
+                          setSchoolModalVisible(false);
+                        }}
+                      >
+                        <SchoolLogoCircle
+                          size={SCHOOL_LOGO_SIZE}
+                          logoUri={item.logoUri}
+                          logoAsset={item.logoAsset}
+                        />
+                        <Text style={styles.schoolRowName}>{item.name}</Text>
+                      </Pressable>
+                    )}
+                    ListEmptyComponent={
+                      <Text style={styles.schoolListEmpty}>
+                        No schools match your search.
+                      </Text>
+                    }
+                  />
+                </SafeAreaView>
+              </Modal>
             </View>
 
-            <Text style={styles.orLabel}>Or City</Text>
+            <Text style={styles.orLabel}>Or city</Text>
 
             <View style={styles.section}>
-              <View style={styles.searchField}>
+              <View style={[styles.searchField, styles.searchFieldComingSoon]}>
                 <Text style={styles.searchIcon}>🔍</Text>
-                <Text style={styles.searchPlaceholder}>Search City</Text>
+                <Text style={styles.searchPlaceholder}>Coming Soon!</Text>
               </View>
             </View>
           </Animated.View>
         </ScrollView>
+
+        <Animated.View
+          style={[styles.continueButtonWrap, { opacity: continueButtonOpacity }]}
+          pointerEvents={selectedSchool ? "auto" : "none"}
+        >
+          <Pressable
+            style={({ pressed }) => [
+              styles.continueButton,
+              pressed && styles.continueButtonPressed,
+            ]}
+            onPress={() => router.replace("/8-how-does-this-work")}
+          >
+            <Text style={styles.continueButtonLabel}>Continue</Text>
+          </Pressable>
+        </Animated.View>
       </View>
     </SafeAreaView>
   );
@@ -117,6 +313,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    paddingTop: BUBBLE_BUFFER_FROM_TOP_DP,
     paddingBottom: theme.spacing.xl,
   },
   card: {
@@ -156,15 +353,15 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.sm,
   },
   orLabel: {
-    fontSize: theme.typography.callout,
-    fontWeight: "600",
-    color: theme.colors.text,
+    fontSize: theme.typography.body,
+    color: theme.colors.textSecondary,
     textAlign: "center",
     marginBottom: theme.spacing.sm,
   },
   searchField: {
     flexDirection: "row",
     alignItems: "center",
+    gap: theme.spacing.sm,
     backgroundColor: theme.colors.backgroundAlt,
     borderRadius: theme.radius.button,
     paddingHorizontal: theme.spacing.lg,
@@ -178,11 +375,117 @@ const styles = StyleSheet.create({
   searchIcon: {
     fontSize: theme.typography.callout,
     color: theme.colors.textMuted,
-    marginRight: theme.spacing.sm,
   },
   searchPlaceholder: {
     fontSize: theme.typography.body,
     color: theme.colors.textMuted,
+    flex: 1,
+  },
+  schoolLogo: {
+    backgroundColor: "transparent",
+  },
+  schoolLogoPlaceholder: {
+    backgroundColor: OSU_SCARLET,
+  },
+  selectedSchoolName: {
+    fontSize: theme.typography.body,
+    color: theme.colors.text,
+    flex: 1,
+  },
+  modalSafe: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.colors.border,
+  },
+  modalTitle: {
+    fontSize: theme.typography.title2,
+    fontWeight: "700",
+    color: theme.colors.text,
+  },
+  modalDone: {
+    fontSize: theme.typography.body,
+    fontWeight: "600",
+    color: theme.colors.primary,
+  },
+  schoolSearchInput: {
+    height: theme.inputHeight,
+    marginHorizontal: theme.spacing.lg,
+    marginTop: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radius.input,
+    backgroundColor: theme.colors.inputBg,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    fontSize: theme.typography.body,
+    color: theme.colors.text,
+  },
+  schoolList: {
+    flex: 1,
+    marginTop: theme.spacing.sm,
+  },
+  schoolRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.colors.border,
+  },
+  schoolRowPressed: {
+    backgroundColor: theme.colors.border,
+  },
+  schoolRowName: {
+    fontSize: theme.typography.body,
+    color: theme.colors.text,
+    flex: 1,
+  },
+  schoolListEmpty: {
+    fontSize: theme.typography.body,
+    color: theme.colors.textMuted,
+    textAlign: "center",
+    marginTop: theme.spacing.xl,
+    paddingHorizontal: theme.spacing.lg,
+  },
+  searchFieldComingSoon: {
+    opacity: 0.7,
+    backgroundColor: theme.colors.border,
+  },
+  continueButtonWrap: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.xl,
+  },
+  continueButton: {
+    height: theme.buttonHeight,
+    borderRadius: theme.radius.button,
+    backgroundColor: theme.colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  continueButtonPressed: {
+    opacity: 0.9,
+  },
+  continueButtonLabel: {
+    fontSize: theme.typography.body,
+    fontWeight: "700",
+    color: theme.colors.white,
   },
 });
 

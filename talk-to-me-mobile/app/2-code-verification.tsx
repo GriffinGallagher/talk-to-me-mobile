@@ -60,7 +60,7 @@ export default function CodeVerificationScreen() {
       }),
     ]).start(({ finished }) => {
       if (finished) {
-        router.replace("/1-number-entry");
+        router.replace("/1-1-number-entry");
       }
     });
   };
@@ -152,7 +152,7 @@ export default function CodeVerificationScreen() {
 
   useEffect(() => {
     if (phone) return;
-    router.replace("/1-number-entry");
+    router.replace("/1-1-number-entry");
   }, [phone, router]);
 
   const handleResend = () => {

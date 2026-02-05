@@ -9,9 +9,11 @@ import {
   Modal,
   Pressable,
   PanResponder,
+  Image,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { theme } from "../lib/theme";
+import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 
 const WHY_FACE_PHOTO_TITLE = "Why a clear face photo?";
@@ -31,6 +33,48 @@ export default function PictureEntryScreen() {
   const dragY = useRef(new Animated.Value(0)).current;
   const hasTriggeredBack = useRef(false);
   const [showWhyModal, setShowWhyModal] = useState(false);
+  const [photos, setPhotos] = useState<(string | null)[]>([null, null, null]);
+  const hasAtLeastOnePhoto = photos.some((p) => !!p);
+
+  const clearPhotoAtIndex = (index: number) => {
+    setPhotos((prev) => {
+      const next = [...prev];
+      next[index] = null;
+      return next;
+    });
+  };
+
+  const handlePickPhoto = async (index: number) => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [4, 5],
+        quality: 0.9,
+      });
+
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      // Extra safety: ignore non-image assets even if the picker somehow returns them.
+      if (!asset || (asset.type && asset.type !== "image")) {
+        return;
+      }
+
+      const uri = asset.uri;
+      if (!uri) return;
+
+      setPhotos((prev) => {
+        const next = [...prev];
+        next[index] = uri;
+        return next;
+      });
+    } catch {
+      // If something goes wrong (including a permission error), just fail silently
+      // so we don't trap the user in an extra alert loop.
+      return;
+    }
+  };
 
   const goBack = () => {
     if (hasTriggeredBack.current) return;
@@ -102,6 +146,7 @@ export default function PictureEntryScreen() {
   }, [slideAnim, opacityAnim]);
 
   const handleContinue = () => {
+    if (!hasAtLeastOnePhoto) return;
     Animated.parallel([
       Animated.timing(slideAnim, {
         toValue: -BUBBLE_EXIT_UP_DP,
@@ -148,24 +193,108 @@ export default function PictureEntryScreen() {
           >
             <Text style={styles.hero}>You&apos;re going to need a profile too...</Text>
 
-            <Text style={styles.subheading}>At least one picture</Text>
-
             <View style={styles.photoRow}>
-              <View style={[styles.photoCard, styles.photoCardPrimary]}>
-                <Text style={styles.photoPlusPrimary}>+</Text>
-              </View>
-              <View style={styles.photoCard}>
-                <Text style={styles.photoPlusMuted}>+</Text>
-              </View>
-              <View style={styles.photoCardFaint}>
-                <Text style={styles.photoPlusMuted}>+</Text>
-              </View>
+              <Pressable
+                style={[styles.photoCard, styles.photoCardPrimary]}
+                onPress={() => handlePickPhoto(0)}
+              >
+                {photos[0] ? (
+                  <>
+                    <Image
+                      source={{ uri: photos[0] }}
+                      style={styles.photoImage}
+                      resizeMode="cover"
+                    />
+                    <Pressable
+                      style={styles.photoRemove}
+                      hitSlop={8}
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        clearPhotoAtIndex(0);
+                      }}
+                    >
+                      <View style={styles.photoRemoveBubble}>
+                        <Ionicons
+                          name="close"
+                          size={14}
+                          color={theme.colors.textSecondary}
+                        />
+                      </View>
+                    </Pressable>
+                  </>
+                ) : (
+                  <Text style={styles.photoPlusPrimary}>+</Text>
+                )}
+              </Pressable>
+              <Pressable
+                style={styles.photoCard}
+                onPress={() => handlePickPhoto(1)}
+              >
+                {photos[1] ? (
+                  <>
+                    <Image
+                      source={{ uri: photos[1] }}
+                      style={styles.photoImage}
+                      resizeMode="cover"
+                    />
+                    <Pressable
+                      style={styles.photoRemove}
+                      hitSlop={8}
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        clearPhotoAtIndex(1);
+                      }}
+                    >
+                      <View style={styles.photoRemoveBubble}>
+                        <Ionicons
+                          name="close"
+                          size={14}
+                          color={theme.colors.textSecondary}
+                        />
+                      </View>
+                    </Pressable>
+                  </>
+                ) : (
+                  <Text style={styles.photoPlusMuted}>+</Text>
+                )}
+              </Pressable>
+              <Pressable
+                style={styles.photoCardFaint}
+                onPress={() => handlePickPhoto(2)}
+              >
+                {photos[2] ? (
+                  <>
+                    <Image
+                      source={{ uri: photos[2] }}
+                      style={styles.photoImage}
+                      resizeMode="cover"
+                    />
+                    <Pressable
+                      style={styles.photoRemove}
+                      hitSlop={8}
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        clearPhotoAtIndex(2);
+                      }}
+                    >
+                      <View style={styles.photoRemoveBubble}>
+                        <Ionicons
+                          name="close"
+                          size={14}
+                          color={theme.colors.textSecondary}
+                        />
+                      </View>
+                    </Pressable>
+                  </>
+                ) : (
+                  <Text style={styles.photoPlusMuted}>+</Text>
+                )}
+              </Pressable>
             </View>
 
             <View style={styles.helperBlock}>
               <Text style={styles.helperText}>
-                Your first picture must be a picture{"\n"}
-                that clearly shows your face.
+                Your first picture must be a solo picture with only your face in it.
               </Text>
               <Pressable
                 style={({ pressed }) => [
@@ -210,14 +339,23 @@ export default function PictureEntryScreen() {
 
         <View style={styles.footer}>
           <Pressable
-            style={({ pressed }) => [
-              styles.continueButton,
-              pressed && styles.continueButtonPressed,
+          style={({ pressed }) => [
+            styles.continueButton,
+            !hasAtLeastOnePhoto && styles.continueButtonDisabled,
+            hasAtLeastOnePhoto && pressed && styles.continueButtonPressed,
+          ]}
+          onPress={handleContinue}
+          disabled={!hasAtLeastOnePhoto}
+        >
+          <Text
+            style={[
+              styles.continueLabel,
+              !hasAtLeastOnePhoto && styles.continueLabelDisabled,
             ]}
-            onPress={handleContinue}
           >
-            <Text style={styles.continueLabel}>Continue</Text>
-          </Pressable>
+            Continue
+          </Text>
+        </Pressable>
         </View>
       </View>
     </SafeAreaView>
@@ -304,12 +442,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: theme.spacing.sm,
   },
-  subheading: {
-    fontSize: theme.typography.body,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-    marginBottom: theme.spacing.xl,
-  },
   photoRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -332,20 +464,47 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
+    overflow: "hidden",
+    position: "relative",
   },
   photoCardPrimary: {
     borderColor: theme.colors.primary,
+    borderWidth: 2,
   },
   photoCardFaint: {
     flex: 1,
     aspectRatio: 1,
     borderRadius: theme.radius.card,
-    backgroundColor: theme.colors.background,
+    backgroundColor: theme.colors.backgroundAlt,
     borderWidth: 1,
     borderColor: theme.colors.border,
     justifyContent: "center",
     alignItems: "center",
     marginHorizontal: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+    overflow: "hidden",
+    position: "relative",
+  },
+  photoImage: {
+    width: "100%",
+    height: "100%",
+  },
+  photoRemove: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+  },
+  photoRemoveBubble: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.12)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   photoPlusPrimary: {
     fontSize: 40,
@@ -443,6 +602,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  continueButtonDisabled: {
+    backgroundColor: theme.colors.border,
+  },
   continueButtonPressed: {
     opacity: 0.9,
   },
@@ -450,6 +612,9 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.callout,
     fontWeight: "600",
     color: theme.colors.white,
+  },
+  continueLabelDisabled: {
+    color: theme.colors.textMuted,
   },
 });
 

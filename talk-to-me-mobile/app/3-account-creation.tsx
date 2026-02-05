@@ -13,9 +13,15 @@ import {
   PanResponder,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Ionicons } from "@expo/vector-icons";
 import { theme } from "../lib/theme";
 
+const ONBOARDING_GENDER_KEY = "@onboarding_gender";
+
 const isWeb = Platform.OS === "web";
+const EXIT_ANIMATION_MS = 450;
+const DRAG_BACK_THRESHOLD = 70;
 
 const GENDER_OPTIONS = ["Man", "Woman", "Nonbinary"] as const;
 const LOOKING_FOR_OPTIONS = ["Men", "Women", "Nonbinary"] as const;
@@ -28,6 +34,8 @@ const AGE_THUMB_SIZE = 24;
 const AGE_THUMB_LABEL_MIN_WIDTH = 40;
 /** When range (max - min) is this or less, show a single combined label to avoid overlap. */
 const AGE_LABEL_COMBINED_THRESHOLD = 4;
+/** Minimum pixel gap between thumbs so they never overlap and both stay tappable (e.g. 1 year apart). */
+const MIN_THUMB_GAP_PX = 48;
 
 /** Format up to 8 digits as MM/DD/YYYY with slashes. */
 function formatBirthday(digits: string): string {
@@ -60,9 +68,11 @@ function ageFromBirthdayDigits(digits: string): number | null {
 
 export default function AccountCreationScreen() {
   const router = useRouter();
-  const { phone } = useLocalSearchParams<{ phone?: string }>();
+  const { phone, email } = useLocalSearchParams<{ phone?: string; email?: string }>();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const hasTriggeredBack = useRef(false);
 
   const [firstName, setFirstName] = useState("");
   const [gender, setGender] = useState<(typeof GENDER_OPTIONS)[number] | null>(null);
@@ -72,6 +82,7 @@ export default function AccountCreationScreen() {
   const [ageMax, setAgeMax] = useState(55);
   const trackRef = useRef<View>(null);
   const trackLayout = useRef({ x: 0, width: 1 });
+  const [trackWidth, setTrackWidth] = useState(0);
   const ageMinRef = useRef(ageMin);
   const ageMaxRef = useRef(ageMax);
   ageMinRef.current = ageMin;
@@ -82,6 +93,21 @@ export default function AccountCreationScreen() {
       trackLayout.current = { x, width };
     });
   };
+
+  /** Thumb positions as percentages; when thumbs would overlap, nudge them apart so both stay tappable. */
+  const ageSliderPercentRange = (AGE_SLIDER_MAX - AGE_SLIDER_MIN) || 1;
+  const leftPct = ((ageMin - AGE_SLIDER_MIN) / ageSliderPercentRange) * 100;
+  const rightPct = ((ageMax - AGE_SLIDER_MIN) / ageSliderPercentRange) * 100;
+  const leftPx = (leftPct / 100) * trackWidth;
+  const rightPx = (rightPct / 100) * trackWidth;
+  const needsNudge = trackWidth > 0 && rightPx - leftPx < MIN_THUMB_GAP_PX;
+  const centerPx = (leftPx + rightPx) / 2;
+  const leftDisplayPct = needsNudge
+    ? Math.max(0, ((centerPx - MIN_THUMB_GAP_PX / 2) / trackWidth) * 100)
+    : leftPct;
+  const rightDisplayPct = needsNudge
+    ? Math.min(100, ((centerPx + MIN_THUMB_GAP_PX / 2) / trackWidth) * 100)
+    : rightPct;
 
   const xToAge = (pageX: number) => {
     const { x, width } = trackLayout.current;
@@ -175,11 +201,72 @@ export default function AccountCreationScreen() {
   const isUnder18 = hasFullDate && birthdayAge !== null && birthdayAge < 18;
 
   useEffect(() => {
-    if (phone) return;
-    router.replace("/1-number-entry");
-  }, [phone, router]);
+    if (phone || email) return;
+    router.replace("/1-1-number-entry");
+  }, [phone, email, router]);
+
+  const goBack = () => {
+    if (hasTriggeredBack.current) return;
+    hasTriggeredBack.current = true;
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: 80,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(dragY, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: EXIT_ANIMATION_MS,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        router.replace({
+          pathname: "/2-1-email-verification",
+          params: {
+            phone: phone ?? "",
+            email: email ?? "",
+            mode: "signup",
+          },
+        });
+      }
+    });
+  };
+
+  const backPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        return gestureState.dy > 10;
+      },
+      onPanResponderMove: (_, gestureState) => {
+        if (gestureState.dy > 0) {
+          dragY.setValue(gestureState.dy);
+        }
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy >= DRAG_BACK_THRESHOLD) {
+          goBack();
+        } else {
+          Animated.spring(dragY, {
+            toValue: 0,
+            useNativeDriver: true,
+            friction: 8,
+          }).start();
+        }
+      },
+    })
+  ).current;
 
   const handleContinue = () => {
+    if (gender) {
+      AsyncStorage.setItem(ONBOARDING_GENDER_KEY, gender);
+    }
     Animated.parallel([
       Animated.timing(slideAnim, {
         toValue: -120,
@@ -227,6 +314,11 @@ export default function AccountCreationScreen() {
             TO{"\n"}ME
           </Text>
 
+          <Pressable style={styles.backHeader} onPress={goBack} hitSlop={12}>
+            <Ionicons name="chevron-up" size={22} color={theme.colors.textMuted} />
+            <Text style={styles.backLabel}>back</Text>
+          </Pressable>
+
           <ScrollView
             style={styles.content}
             contentContainerStyle={styles.scrollContent}
@@ -234,10 +326,11 @@ export default function AccountCreationScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <Animated.View
+              {...backPanResponder.panHandlers}
               style={[
                 styles.card,
                 {
-                  transform: [{ translateY: slideAnim }],
+                  transform: [{ translateY: Animated.add(slideAnim, dragY) }],
                   opacity: opacityAnim,
                 },
               ]}
@@ -278,7 +371,7 @@ export default function AccountCreationScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>I am looking for</Text>
+                <Text style={styles.fieldLabel}>I want to meet</Text>
                 <Text style={styles.helperText}>You can select multiple</Text>
                 <View style={styles.pillRow}>
                   {LOOKING_FOR_OPTIONS.map((option) => {
@@ -324,11 +417,18 @@ export default function AccountCreationScreen() {
 
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>I'm interested in people aged</Text>
+                <Text style={styles.helperText}>
+                  Put whatever you want. This doesn't work yet
+                </Text>
                 <View style={styles.ageSliderWrap}>
                   <View
                     ref={trackRef}
                     style={styles.ageSliderTrack}
-                    onLayout={measureTrack}
+                    onLayout={(e) => {
+                      const w = e.nativeEvent.layout.width;
+                      setTrackWidth(w);
+                      measureTrack();
+                    }}
                     collapsable={false}
                   >
                     {ageMax - ageMin <= AGE_LABEL_COMBINED_THRESHOLD && (
@@ -359,7 +459,7 @@ export default function AccountCreationScreen() {
                       style={[
                         styles.ageThumbWrapper,
                         {
-                          left: `${((ageMin - AGE_SLIDER_MIN) / (AGE_SLIDER_MAX - AGE_SLIDER_MIN)) * 100}%`,
+                          left: `${leftDisplayPct}%`,
                           marginLeft: -AGE_THUMB_LABEL_MIN_WIDTH / 2,
                         },
                       ]}
@@ -376,7 +476,7 @@ export default function AccountCreationScreen() {
                       style={[
                         styles.ageThumbWrapper,
                         {
-                          left: `${((ageMax - AGE_SLIDER_MIN) / (AGE_SLIDER_MAX - AGE_SLIDER_MIN)) * 100}%`,
+                          left: `${rightDisplayPct}%`,
                           marginLeft: -AGE_THUMB_LABEL_MIN_WIDTH / 2,
                         },
                       ]}
@@ -443,6 +543,19 @@ const styles = StyleSheet.create({
     fontSize: 130,
     lineHeight: 150,
     marginTop: -10,
+  },
+  backHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 6,
+    paddingVertical: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  backLabel: {
+    fontSize: theme.typography.callout,
+    color: theme.colors.textMuted,
+    fontWeight: "500",
   },
   content: {
     flex: 1,

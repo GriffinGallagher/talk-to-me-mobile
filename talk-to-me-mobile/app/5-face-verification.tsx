@@ -93,7 +93,7 @@ export default function FaceVerificationScreen() {
             </Text>
 
             <Pressable
-              disabled
+              onPress={() => router.replace("/8-how-does-this-work")}
               style={({ pressed }) => [
                 styles.verifyButton,
                 pressed && styles.verifyButtonPressed,

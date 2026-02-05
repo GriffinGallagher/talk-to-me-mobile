@@ -222,10 +222,11 @@ export default function NumberEntryScreen() {
           animationType="fade"
           onRequestClose={() => setLegalBubble(null)}
         >
-          <Pressable
-            style={styles.legalBackdrop}
-            onPress={() => setLegalBubble(null)}
-          >
+          <View style={styles.legalBackdrop}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setLegalBubble(null)}
+            />
             <View style={[styles.legalBubble, { height: windowHeight * 0.8 }]}>
               <View style={styles.legalBubbleHeader}>
                 <Text style={styles.legalBubbleTitle}>
@@ -250,7 +251,7 @@ export default function NumberEntryScreen() {
                 </Text>
               </ScrollView>
             </View>
-          </Pressable>
+          </View>
         </Modal>
       </View>
     </SafeAreaView>
