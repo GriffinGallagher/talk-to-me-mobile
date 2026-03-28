@@ -73,7 +73,6 @@ export default function ProfileViewScreen() {
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const hasTriggeredBack = useRef(false);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
@@ -202,10 +201,13 @@ export default function ProfileViewScreen() {
     });
   };
 
-  const goBack = () => {
-    if (hasTriggeredBack.current) return;
-    hasTriggeredBack.current = true;
-    router.replace("/9-main-menu");
+  const goToCallRequests = () => {
+    router.push("/11-incoming-call-profile");
+  };
+
+  const goToUpdateProfile = () => {
+    // TODO: navigate to profile edit screen when available
+    router.push("/4-picture-entry");
   };
 
   const swipeThreshold = 80;
@@ -298,11 +300,15 @@ export default function ProfileViewScreen() {
         </Text>
 
         <View style={styles.headerRow}>
+          <View style={styles.headerIcons}>
+            <Pressable style={styles.matchesIconButton} onPress={goToCallRequests} hitSlop={12}>
+              <Ionicons name="people" size={26} color={theme.colors.primary} />
+            </Pressable>
+            <Pressable style={styles.profileIconButton} onPress={goToUpdateProfile} hitSlop={12}>
+              <Ionicons name="person-circle-outline" size={26} color={theme.colors.primary} />
+            </Pressable>
+          </View>
           <Text style={styles.pageTitle}>Browse Profiles</Text>
-          <Pressable style={styles.backHeader} onPress={goBack} hitSlop={12}>
-            <Ionicons name="chevron-up" size={22} color={theme.colors.textMuted} />
-            <Text style={styles.backLabel}>back</Text>
-          </Pressable>
         </View>
 
         <View style={styles.deckArea}>
@@ -385,7 +391,7 @@ export default function ProfileViewScreen() {
               </Pressable>
               <Pressable
                 style={styles.secondaryButton}
-                onPress={() => router.replace("/9-main-menu")}
+                onPress={() => router.replace("/0-entry")}
               >
                 <Text style={styles.secondaryButtonLabel}>Back to Menu</Text>
               </Pressable>
@@ -497,17 +503,17 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: theme.spacing.lg,
   },
-  backHeader: {
+  headerIcons: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingVertical: theme.spacing.sm,
-    marginRight: theme.spacing.xl,
   },
-  backLabel: {
-    fontSize: theme.typography.callout,
-    color: theme.colors.textMuted,
-    fontWeight: "500",
+  matchesIconButton: {
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
+  },
+  profileIconButton: {
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
   },
   pageTitle: {
     fontSize: theme.typography.title2,

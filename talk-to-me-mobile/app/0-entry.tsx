@@ -170,10 +170,10 @@ export default function EntryScreen() {
   const toProgressO = useRef(new Animated.Value(0)).current;
   const meProgressM = useRef(new Animated.Value(0)).current;
   const meProgressE = useRef(new Animated.Value(0)).current;
-  const [shouldNavigateToNumberEntry, setShouldNavigateToNumberEntry] = useState(false);
+  const [shouldNavigateAfterAnimation, setShouldNavigateAfterAnimation] = useState(false);
   const meAnimationCompletedRef = useRef(false);
-  const shouldNavigateToNumberEntryRef = useRef(shouldNavigateToNumberEntry);
-  shouldNavigateToNumberEntryRef.current = shouldNavigateToNumberEntry;
+  const shouldNavigateAfterAnimationRef = useRef(shouldNavigateAfterAnimation);
+  shouldNavigateAfterAnimationRef.current = shouldNavigateAfterAnimation;
 
   const VIBRATION_SHORT = 10;
 
@@ -240,21 +240,20 @@ export default function EntryScreen() {
       }),
     ]).start(() => {
       meAnimationCompletedRef.current = true;
-      if (shouldNavigateToNumberEntryRef.current) {
-        router.push("/1-1-number-entry");
+      if (shouldNavigateAfterAnimationRef.current) {
+        router.push("/8-how-does-this-work");
       }
     });
 
-    // If user has an account, skip to main menu.
-    // Otherwise, go to number entry as soon as the animation completes.
+    // If user has an account, stay on entry. Otherwise, go to How does this work? when the animation completes.
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
-        router.replace("/9-main-menu");
+        router.replace("/0-entry");
       } else {
         if (meAnimationCompletedRef.current) {
-          router.push("/1-1-number-entry");
+          router.push("/8-how-does-this-work");
         } else {
-          setShouldNavigateToNumberEntry(true);
+          setShouldNavigateAfterAnimation(true);
         }
       }
     });

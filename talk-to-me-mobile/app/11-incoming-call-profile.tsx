@@ -14,7 +14,7 @@ export default function IncomingCallProfileScreen() {
   const goBack = () => {
     if (hasTriggeredBack.current) return;
     hasTriggeredBack.current = true;
-    router.replace("/9-main-menu");
+    router.replace("/0-entry");
   };
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export default function IncomingCallProfileScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.pageTitle}>My Call Requests</Text>
+          <Text style={styles.pageTitle}>Matches</Text>
           <Animated.View
             style={[
               styles.mainBlock,

@@ -3,21 +3,16 @@ import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { theme } from "../lib/theme";
 
-/** Mock phone so screens that require it don't redirect to 1-number-entry when opened from index */
+/** Mock phone/email so screens that require params don't redirect when opened from index */
 const MOCK_PHONE = "15551234567";
 
 const screens = [
   { route: "/0-entry", label: "0. Entry" },
-  { route: "/1-number-entry", label: "1. Number entry" },
-  { route: "/1-1-number-entry", label: "1.1 Email entry" },
-  {
-    route: "/2-code-verification",
-    label: "2. Code verification",
-    params: { phone: MOCK_PHONE },
-  },
+  { route: "/8-how-does-this-work", label: "0.1 How Does this work?" },
+  { route: "/1-1-number-entry", label: "1. Email entry" },
   {
     route: "/2-1-email-verification",
-    label: "2.1 Email verification",
+    label: "2. Email verification",
     params: { phone: MOCK_PHONE },
   },
   {
@@ -28,12 +23,9 @@ const screens = [
   { route: "/4-picture-entry", label: "4. Picture entry" },
   { route: "/5-face-verification", label: "5. Face verification" },
   { route: "/6-verification-error", label: "6. Verification error" },
-  { route: "/7-add-school-city", label: "7. Add school / city" },
-  { route: "/8-how-does-this-work", label: "8. How does this work?" },
-  { route: "/9-main-menu", label: "9. Main menu" },
   { route: "/10-profile-view", label: "10. Browse Profiles" },
-  { route: "/11-incoming-call-profile", label: "11. Call Requests" },
-  { route: "/12-your-likes", label: "12. Your Likes" },
+  { route: "/11-incoming-call-profile", label: "11. Matches" },
+  { route: "/12-your-likes", label: "12. Contacts" },
 ];
 
 export default function DevMenuScreen() {

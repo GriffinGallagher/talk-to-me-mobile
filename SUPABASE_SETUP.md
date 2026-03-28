@@ -138,7 +138,7 @@ You should see the tables above. If the list is empty or missing any of them, ru
 
 ## Deploy Edge Functions (Required for sign-in / sign-up)
 
-Sign-in and sign-up use Supabase **Edge Functions** (e.g. `check-phone-exists`, `twilio-send-code`, `phone-login`). If you see **"Failed to send a request to the edge function"**, the functions are not deployed to your project yet.
+Sign-in and sign-up will use Supabase **Edge Functions** (e.g. email auth when implemented; `dev-create-user` for dev). If you see **"Failed to send a request to the edge function"**, the function may not be deployed. Phone number entry and SMS code verification have been removed from the backend.
 
 1. **Link the project** (if you haven’t):
    ```powershell
@@ -148,10 +148,6 @@ Sign-in and sign-up use Supabase **Edge Functions** (e.g. `check-phone-exists`, 
 
 2. **Deploy all functions**:
    ```powershell
-   npx supabase functions deploy twilio-send-code
-   npx supabase functions deploy twilio-verify-code
-   npx supabase functions deploy phone-login
-   npx supabase functions deploy complete-signup
    npx supabase functions deploy dev-create-user
    npx supabase functions deploy verify-face
    npx supabase functions deploy get-blocked-users
@@ -165,17 +161,13 @@ Sign-in and sign-up use Supabase **Edge Functions** (e.g. `check-phone-exists`, 
    ```
    (Face verification also needs AWS secrets; see **Face Verification (AWS Rekognition)** below.)
 
-3. **Set Twilio secrets** (needed for sending/verifying SMS codes):
-   - In [Supabase Dashboard](https://app.supabase.com) → your project → **Project Settings** → **Edge Functions** → **Secrets**
-   - Add: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (from your [Twilio Console](https://console.twilio.com))
-
-4. **Verify**: In the Dashboard under **Edge Functions**, you should see the deployed functions listed.
+3. **Verify**: In the Dashboard under **Edge Functions**, you should see the deployed functions listed.
 
 ### JWT verification (all Edge Functions)
 
 JWT verification is **enabled for all functions** in `supabase/config.toml` (default `verify_jwt = true`). The gateway validates that every request has a valid Supabase JWT (anon or user).
 
-- **Public auth flows** (called before login: `twilio-send-code`, `twilio-verify-code`, `phone-login`, `complete-signup`, `dev-create-user`) are called with the **anon key** when the user is not logged in. The app uses `supabase.functions.invoke()`, which sends the anon key automatically.
+- **Public auth flows** (e.g. `dev-create-user` for dev) are called with the **anon key** when the user is not logged in. The app uses `supabase.functions.invoke()`, which sends the anon key automatically. Phone/SMS auth functions have been removed.
 - **Protected functions** (`get-blocked-users`, `delete-auth-user`, `verify-face`, `create-daily-room`, `join-video-call`) verify in-code that the JWT is a **user session** (role `authenticated`), not the anon key. They use the shared `_shared/auth.ts` helper or equivalent `getUser`/`getClaims` checks.
 
 **App requirement**: Always call Edge Functions via the Supabase client (e.g. `supabase.functions.invoke("function-name", { body: {...} })`) so the correct JWT (anon when logged out, user session when logged in) is sent in the `Authorization` header.

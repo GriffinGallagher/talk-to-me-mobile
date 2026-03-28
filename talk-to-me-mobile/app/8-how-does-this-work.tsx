@@ -9,20 +9,12 @@ import {
   Pressable,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import { theme } from "../lib/theme";
 
 export default function HowDoesThisWorkScreen() {
   const router = useRouter();
   const slideAnim = useRef(new Animated.Value(40)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
-  const hasTriggeredBack = useRef(false);
-
-  const goBack = () => {
-    if (hasTriggeredBack.current) return;
-    hasTriggeredBack.current = true;
-    router.replace("/5-face-verification");
-  };
 
   useEffect(() => {
     Animated.parallel([
@@ -45,11 +37,6 @@ export default function HowDoesThisWorkScreen() {
           <Text style={styles.backgroundWordmarkTalk}>TALK{"\n"}</Text>
           TO{"\n"}ME
         </Text>
-
-        <Pressable style={styles.backHeader} onPress={goBack} hitSlop={12}>
-          <Ionicons name="chevron-up" size={22} color={theme.colors.textMuted} />
-          <Text style={styles.backLabel}>back</Text>
-        </Pressable>
 
         <ScrollView
           style={styles.content}
@@ -100,7 +87,7 @@ export default function HowDoesThisWorkScreen() {
               styles.continueButton,
               pressed && styles.continueButtonPressed,
             ]}
-            onPress={() => router.replace("/9-main-menu")}
+            onPress={() => router.replace("/10-profile-view")}
           >
             <Text style={styles.continueButtonLabel}>Continue</Text>
           </Pressable>
@@ -141,19 +128,6 @@ const styles = StyleSheet.create({
     fontSize: 130,
     lineHeight: 150,
     marginTop: -10,
-  },
-  backHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "center",
-    gap: 6,
-    paddingVertical: theme.spacing.sm,
-    marginBottom: theme.spacing.xs,
-  },
-  backLabel: {
-    fontSize: theme.typography.callout,
-    color: theme.colors.textMuted,
-    fontWeight: "500",
   },
   content: {
     flex: 1,

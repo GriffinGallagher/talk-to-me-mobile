@@ -33,7 +33,8 @@ export default function EmailEntryScreen() {
   const [email, setEmail] = useState("");
   const [legalBubble, setLegalBubble] = useState<"privacy" | "terms" | null>(null);
 
-  const isValidOsuEmail = /^[^\s@]+@osu\.edu$/i.test(email.trim());
+  // Accept any .edu address (US college/university email)
+  const isValidSchoolEmail = /^[^\s@]+@[^\s@]+\.edu$/i.test(email.trim());
 
   // Entrance: slide up and fade in
   useEffect(() => {
@@ -52,7 +53,7 @@ export default function EmailEntryScreen() {
   }, [slideAnim, opacityAnim]);
 
   const handleContinue = () => {
-    if (!isValidOsuEmail || hasTriggeredExit.current) return;
+    if (!isValidSchoolEmail || hasTriggeredExit.current) return;
     hasTriggeredExit.current = true;
 
     Animated.parallel([
@@ -105,13 +106,13 @@ export default function EmailEntryScreen() {
               },
             ]}
           >
-            <Text style={styles.hero}>What&apos;s your Ohio State email?</Text>
+            <Text style={styles.hero}>What&apos;s your school email?</Text>
 
             <View style={styles.inputCard}>
               <TextInput
                 value={email}
                 onChangeText={setEmail}
-                placeholder="name.#@osu.edu"
+                placeholder="you@yourschool.edu"
                 placeholderTextColor={theme.colors.textMuted}
                 style={styles.phoneInput}
                 keyboardType="email-address"
@@ -122,25 +123,25 @@ export default function EmailEntryScreen() {
             <Text
               style={[
                 styles.helperText,
-                email.length > 0 && !isValidOsuEmail && styles.helperTextError,
+                email.length > 0 && !isValidSchoolEmail && styles.helperTextError,
               ]}
             >
-              Use your official @osu.edu address to verify you&apos;re an Ohio State student.
+              For user safety, you have to sign up with your College/University email.
             </Text>
 
             <Pressable
               style={({ pressed }) => [
                 styles.continueButton,
                 pressed && styles.continueButtonPressed,
-                !isValidOsuEmail && styles.continueButtonDisabled,
+                !isValidSchoolEmail && styles.continueButtonDisabled,
               ]}
               onPress={handleContinue}
-              disabled={!isValidOsuEmail}
+              disabled={!isValidSchoolEmail}
             >
               <Text
                 style={[
                   styles.continueButtonLabel,
-                  !isValidOsuEmail && styles.continueButtonLabelDisabled,
+                  !isValidSchoolEmail && styles.continueButtonLabelDisabled,
                 ]}
               >
                 Continue

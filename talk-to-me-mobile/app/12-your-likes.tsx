@@ -30,7 +30,7 @@ export default function YourLikesScreen() {
   const goBack = () => {
     if (hasTriggeredBack.current) return;
     hasTriggeredBack.current = true;
-    router.replace("/9-main-menu");
+    router.replace("/0-entry");
   };
 
   useEffect(() => {

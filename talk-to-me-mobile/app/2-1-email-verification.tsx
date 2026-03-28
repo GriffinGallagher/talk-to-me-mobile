@@ -158,7 +158,7 @@ export default function EmailVerificationScreen() {
 
   const displayEmail = (email ?? "").trim();
   const fallbackPhone = phone ?? "";
-  const fallbackMasked = fallbackPhone || "name.#@osu.edu";
+  const fallbackMasked = fallbackPhone || "you@yourschool.edu";
   const shownAddress = displayEmail || fallbackMasked;
 
   return (

@@ -2,8 +2,7 @@ project_id = "dqftmlgdlrkqvzcxgibu"
 
 # JWT verification: enabled for all functions (default verify_jwt = true).
 # The gateway validates that every request has a valid Supabase JWT (anon or user).
-# Public auth flows (twilio-send-code, twilio-verify-code, phone-login,
-# complete-signup, dev-create-user) are called with the anon key when the user
+# Public auth flows (dev-create-user, etc.) are called with the anon key when the user
 # is not logged in; the app uses supabase.functions.invoke() which sends the
 # anon key automatically. Protected functions (get-blocked-users, delete-auth-user,
 # verify-face, create-daily-room, join-video-call) verify in-code that the JWT
